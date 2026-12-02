@@ -843,6 +843,8 @@ export function createFakeHost(options = {}) {
   const store = createStore(options.snapshot ?? snapshotFor(model, options.effort));
   const selects = [];
   const loads = [];
+  /** 智能体协作开关的调用记录（`remote.agentTeams.setEnabled` 每次调用的实参）。 */
+  const teamCalls = [];
   let directoryForCalls = 0;
   const failTimes = options.failDirectoryFor ?? 0;
   /**
@@ -953,6 +955,21 @@ export function createFakeHost(options = {}) {
     sessions: {
       subagentAddress: () => (options.subagent === true ? { session: "child" } : undefined),
     },
+    remote: {
+      /*
+       * 智能体协作（1.3.11）：插件面板那颗开关直连 `ctx.remote.agentTeams.setEnabled`。
+       * 真宿主形状：`setEnabled(sessionId, enabled)` → `{ok:true}` 或 `{error:{message}}`
+       *（官方 mount.ts 的回包，逐字核对过）。`teamCalls` 记录每次调用的实参，
+       * `options.teamSetEnabled` 可以覆写返回（默认成功）。
+       */
+      agentTeams: {
+        setEnabled: (id, enabled) => {
+          teamCalls.push({ id, enabled });
+          if (typeof options.teamSetEnabled === "function") return options.teamSetEnabled(id, enabled);
+          return { ok: true };
+        },
+      },
+    },
     slots: {
       inject: (name, callback) => {
         // 真宿主里 inject 是"等那个槽被声明"：没声明就一直不回调（不是抛错）。
@@ -993,6 +1010,7 @@ export function createFakeHost(options = {}) {
     catalog,
     selects,
     loads,
+    teamCalls,
     registered,
     subscriptions,
     /** 还有几次 load 会失败（测试用来制造"启动期 load 失败 → 之后自愈"）。 */

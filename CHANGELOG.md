@@ -11,6 +11,23 @@
 
 ---
 
+## 1.3.11 — 自建面板里补一颗「智能体协作」开关
+
+官方那颗 *Use Agent Teams* 开关注册在 `conversation.input.model` 的 **options 槽**（id `agent-team`）；
+那条槽被我们 priority −1 遮蔽，官方开关永远渲染不出来。于是由我们在自建面板里**补一颗语义等价的**：
+
+- 取值/显隐规则对照官方 `TeamModeToggle` 逐行核对：`useSession`（子代理会话）、
+  `useSessions`（台面上列为子代理）、`useProjection("agentTeam")` 未到、`remote.agentTeams` 不可用
+  —— 四种判据命中任一即隐藏，缺投影宁可藏也不瞎猜；
+- 翻转动作 = `ctx.remote.agentTeams.setEnabled(sessionId, enabled)`（响应 `{ok}` / `{error:{message}}`），
+  插件级 `inject` 相应补上 **`remote.agentTeams`**（Cordis 服务访问跟着调用方 ctx）；
+- 官方那颗 confirm 对话框的 `disableRequest` store 在 agent-team mount 作用域内部，插件够不着
+  —— 失败原因直接**内联**在卡片上（角色 `alert`），不弹框。
+
+细节与断言 → [INCIDENTS.md 第 10 条](INCIDENTS.md)。测试 908 → **919**。
+
+---
+
 ## 1.3.10 — 再透一档；阴影不再被"一个框"裁掉
 
 - **阴影被裁成矩形**：定位壳 `.cxp-root` 的 `overflow:auto` 会裁掉后代的 `box-shadow`。

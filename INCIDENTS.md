@@ -20,6 +20,7 @@
 > | 7 | 阴影外面套着一个"框" | 定位壳的 `overflow:auto` 把面板的 `box-shadow` 裁成矩形 |
 > | 8 | 浅色主题的星尘是深色小点 | 星尘跟着主题令牌走，而它永远落在蓝紫填充层上 |
 > | 9 | 换模型总落在最高档 | 默认档位取"最后一档"，用户要的是正中 |
+| 10 | 输入区里找不到「智能体协作」开关 | 官方那颗 Use Agent Teams 开关注册在 options 槽、被我们 priority −1 遮蔽 |
 
 ---
 
@@ -242,6 +243,34 @@ scroll 不停到达 document，面板被自己的策略关掉。
 **为什么以前没被发现**：既有 868 条断言里**没有一条**盯住这个行为，而且测试台默认模型的
 `defaultEffort` 恰好**就是 4 档的正中**（`high`）—— 新旧规则在那里答案完全相同。
 第 46 节 19 条专门用"没有 `defaultEffort`"和"`defaultEffort` = low"的模型把它们区分开。
+
+---
+
+## 10. 输入区里找不到「智能体协作」开关（1.3.11）
+
+**现场**：官方那条 *Use Agent Teams* 开关不在输入区出现 —— 不是用户没开，是它**永远不会渲染**。
+
+**根因**：官方那颗开关注册在 `conversation.input.model` 的 **options 槽**（id `agent-team`，
+由 dsh-client-ui-agent-team 的 `mount.ts` 通过 `ctx.inject(['remote','remote.agentTeams'], …)` 装上去）。
+而我们在**同一个槽** `conversation.input.model` 以 **priority −1** 抢占席位遮蔽官方 ——
+single 槽**最低者渲染**，于是官方 `ModelSelect` **以及它的 options 槽**都不再挂载，
+那颗开关所在的整块表面直接消失。
+
+**修法**：由我们在自建面板里补一颗语义等价的开关：
+
+- 显隐判据逐行对照官方 `TeamModeToggle.tsx`：`useSession`（子代理会话）、
+  `useSessions`（台面上列为子代理）、`useProjection("agentTeam")` 未到、`remote.agentTeams` 不可用
+  —— 四种判据命中任一即隐藏；缺投影宁可藏也不瞎猜。
+- 翻转 = `ctx.remote.agentTeams.setEnabled(sessionId, enabled)`，响应按 `{ok}` / `{error:{message}}`
+  拆成"失败原因字符串"；插件级 `inject` 补上 **`remote.agentTeams`**（Cordis 服务访问跟着调用方 ctx，
+  缺声明会抛 `cannot get property "remote.agentTeams" without inject`）。
+- ⚠️ 官方那颗 **confirm 对话框** 的 `disableRequest` store 在 agent-team mount 作用域**内部**，
+  插件够不着 —— 所以关闭时**不弹确认框**，失败原因直接内联在卡片上（`role="alert"`）。
+  这是有意的简化，不是遗漏。
+
+**断言**：第 47 节 19 条（缺投影不渲染 / 开着时点一下请求关闭 / 失败路径照发请求且内联错误 /
+子代理两类判据都藏）。第 1 节与第 45 节盯着 inject 清单里有 `remote.agentTeams`，
+测试台的假宿主据此补了 `remote.agentTeams.setEnabled` 的调用记录。
 
 ---
 

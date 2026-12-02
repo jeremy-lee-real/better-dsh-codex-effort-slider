@@ -6,8 +6,8 @@
 > *A Codex-style reasoning-effort slider for DeepSeek Harness. Continuous drag, per-level colors, particle
 > effects that intensify with effort, light/dark aware.*
 
-![version](https://img.shields.io/badge/version-1.3.10-blue?style=flat-square)
-![tests](https://img.shields.io/badge/tests-911%20passing-brightgreen?style=flat-square)
+![version](https://img.shields.io/badge/version-1.3.11-blue?style=flat-square)
+![tests](https://img.shields.io/badge/tests-919%20passing-brightgreen?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-green?style=flat-square)
 ![dsh](https://img.shields.io/badge/DSH-0.2.0--rc.2-5b6ef5?style=flat-square)
 
@@ -45,17 +45,21 @@
 - **接管官方模型席，不并排**：输入区仍然只有一颗 `模型名 · 档位名 ⌄`，点开是自建的两级面板
   （provider 列表 → 模型列表 + 搜索），**点模型不关面板**、滑条立刻跟到新模型的档位。
 - **换模型默认落在中间档**：总档数为偶数时取"中间的下一个"（4 档 → 第 3 档）。
+- **自建面板里带一颗「智能体协作」开关**：官方那颗 *Use Agent Teams* 开关注册在
+  `conversation.input.model` 的 options 槽、被我们 priority −1 遮蔽后永远不会渲染，
+  所以由我们补一颗语义等价的（显隐判据同官方 `TeamModeToggle`，翻转直连
+  `remote.agentTeams.setEnabled`，失败原因内联在卡片上）。
 - **深浅主题自适应**：面板用官方菜单那套毛玻璃材料（`blur(40px) saturate(150%)`）+ 半透明底 + 阴影；
   星尘与旋钮是固定浅色（它们永远落在蓝紫填充层上）。
 - **失败可读、fail-open**：读不到目录、宿主没列 provider、加载失败 —— 面板都会写出**原因原文**
   （含宿主逐 provider 的报错）；任何一步认不出就退回"什么都不做"，绝不把官方界面改坏。
-- **零运行时依赖**，离线断言 **911** 项。
+- **零运行时依赖**，离线断言 **919** 项。
 
 ---
 
 ## 安装
 
-> 不想 clone：直接下载本仓库 [Releases](https://github.com/eloimovo/better-dsh-codex-effort-slider/releases)
+> 不想 clone：直接下载本仓库 [Releases](https://github.com/jeremy-lee-real/better-dsh-codex-effort-slider/releases)
 > 里打包好的 zip（`better-dsh-codex-effort-slider-<version>.zip`）。
 
 三种方式，按省事程度排序：
@@ -65,7 +69,7 @@
 DSH Desktop → **设置 → 插件 → 添加插件**，填三者之一：
 
 - **本地目录路径**（clone 或解开 zip 后那一层目录）
-- **`github:eloimovo/better-dsh-codex-effort-slider`**
+- **`github:jeremy-lee-real/better-dsh-codex-effort-slider`**
 - **npm 包名**（走 registry）
 
 安装后**完全退出并重开 DSH Desktop**（宿主在启动时把插件读进内存，只关窗口不够）。
@@ -88,7 +92,7 @@ install.cmd -Uninstall         # 卸载
 
 ```powershell
 dsh plugin --profile tui add link:"<插件的绝对路径>"
-dsh plugin --profile tui add github:eloimovo/better-dsh-codex-effort-slider
+dsh plugin --profile tui add github:jeremy-lee-real/better-dsh-codex-effort-slider
 ```
 
 `desktop` 是 Electron 保留 profile，命令行会被直接拒绝：
@@ -122,6 +126,7 @@ error: profile "desktop" is managed exclusively by the Electron application
 | 点某个模型 | **只切模型**、不关面板；滑条立刻跟到新模型，落在**中间档**（奇数档取正中，偶数档取中间的下一个） |
 | 拖滑条 / 点轨道 | 改档位。拖动期间不写宿主，**松手或停手 260ms 后落地**一次 |
 | 点档位名（`Max ⌄`） | 展开档位弹层：每行 = 档位名 + 原始 API 取值（`max`） |
+| 点「智能体协作」开关 | 翻转当前会话的 Agent Teams（直连 `remote.agentTeams.setEnabled`；关闭失败的原因内联显示在卡片上） |
 | `Esc` | 逐层退避：弹层 → 二级页 → 关闭面板 |
 | 点面板外 / 点按钮 | 关闭面板 |
 
@@ -199,6 +204,10 @@ error: profile "desktop" is managed exclusively by the Electron application
   想回退成"官方菜单 + 里面长滑条"，把 `ENABLE_OFFICIAL_MENU_SLIDER` 改成 `true`。
 - **依赖官方语义锚点**（`aria-haspopup` / `aria-expanded` / `aria-controls` / `role`，不依赖哈希 class）。
   官方若改成非 `menuitem` 结构或不再用 `data-composer-card`，插件**静默退回"什么都不做"**（fail-open）。
+- **官方那颗「智能体协作」确认框没有了**：官方开关注册在 `conversation.input.model` 的 **options 槽**、
+  被我们 priority −1 遮蔽后整块表面不挂载；由我们补的一颗语义等价，但官方"关闭时弹确认框"的
+  `disableRequest` store 在 agent-team 的 mount 作用域内部、插件够不着，所以关闭**不弹确认框**、
+  失败原因直接内联在卡片上（`role="alert"`）。这是有意的简化，见 [INCIDENTS.md 第 10 条](INCIDENTS.md)。
 - **模型列表与档位来自宿主目录**：目录没列到的模型，面板里也就看不到；徽标的"几档"同样以目录为准
   （目录还没列到、又不在本地兜底清单里时，宁可不显示徽标）。
 - **模型列表的"新 → 旧"是启发式的**：宿主目录不带发布日期，顺序由 id / 显示名里的版本号与日期算出；
@@ -214,7 +223,7 @@ error: profile "desktop" is managed exclusively by the Electron application
 
 ```powershell
 npm run build     # lib/client.picker.src.js → lib/client.picker.js（幂等；生成物别手改）
-npm test          # 离线断言套件（911 项；pretest 会自动先 build）
+npm test          # 离线断言套件（919 项；pretest 会自动先 build）
 npm run preview   # 生成 preview/panel.html（浏览器打开即可拖、切深浅色、切 4/2/6 档）
 ```
 
@@ -262,7 +271,7 @@ lib/
   client.picker.js      上面那个的构建产物（包内 chunk，别手改）
 build/pack-picker.mjs   把 picker 源码包成自注册 chunk
 test/
-  client.test.mjs       离线断言套件（911 项）
+  client.test.mjs       离线断言套件（919 项）
   harness.mjs           保状态 React 桩 + 假 DOM + 假官方菜单
 preview/
   make-preview.mjs      生成 preview/panel.html（观感预览页）

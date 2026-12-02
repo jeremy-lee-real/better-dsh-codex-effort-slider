@@ -390,6 +390,7 @@ section("1. 接线与产物");
   ok(Array.isArray(plugin.inject) && plugin.inject.indexOf("slots") >= 0, "[1] inject 含 slots");
   ok(plugin.inject.indexOf("modelDirectories") >= 0, "[1] inject 含 modelDirectories（读写官方档位靠它）");
   ok(plugin.inject.indexOf("sessions") >= 0, "[1] inject 含 sessions（判子代理会话靠它）");
+  ok(plugin.inject.indexOf("remote.agentTeams") >= 0, "[1] inject 含 remote.agentTeams（面板那颗智能体协作开关直连它的 setEnabled）");
   eq(internals.ENABLE_OFFICIAL_MENU_SLIDER, false, "[1] 官方菜单那条控件默认**不注册**（总开关 false，避免两套 UI 在输入区里打架）");
   eq(internals.SLOT_NAME, "conversation.input.right", "[1] 它的插槽锚点常量仍在（把它改回 true 即可恢复）");
   eq(internals.ENTRY_ID, "codex-effort-slider", "[1] 条目 id 沿用上游（写进 cordis.patch.yml 的 include 锚点，故意不改名）");
@@ -3347,12 +3348,22 @@ section("45. 会话 id 有两条来路：kit 的 `sessionId` 优先，`binding.k
         + "`cannot get property \"remote.session\" without inject`（官方插件的 inject 里就有这两项）",
     );
     eq(sceneHost.declaredInject !== null, true, "[45] 测试台已按插件声明复刻这条规矩（少声明就撞墙）");
+    ok(
+      Array.isArray(sceneBundle.inject) && sceneBundle.inject.indexOf("remote.agentTeams") >= 0,
+      "[45] 插件级 inject 声明了 `remote.agentTeams` —— 面板那颗智能体协作开关要直连它的 setEnabled",
+    );
     // 反证：把声明删掉，假宿主立刻像真宿主一样拒绝
     const probeHost = createFakeHost({ snapshot: snapshotOf({ groups: pickerGroups() }) });
     probeHost.enforceInject(["slots", "sessions", "modelDirectories"]);
     let message = "";
     try { probeHost.ctx.modelDirectories.directoryFor(GOOD); } catch (error) { message = error.message; }
     eq(message, 'cannot get property "remote.session" without inject', "[45] 少声明时报的就是真机那句原话");
+    // 反证（team）：不声明 remote.agentTeams 就别想摸到 setEnabled —— 假宿主上根本没有它
+    eq(
+      probeHost.ctx.remote && probeHost.ctx.remote.agentTeams ? "present" : "absent",
+      "present",
+      "[45] 假宿主的 remote.agentTeams 原生提供 setEnabled（默认 {ok:true}）",
+    );
   }
 
   // (a) 只有 kit 对：inject 给了一个解析不出 scope 的 id —— 面板必须照常工作
@@ -3646,6 +3657,125 @@ section("46. 换模型时的默认档位 = 正中（偶数档取「中间的下�
 
 function react_find_effort_value(scene) {
   return scene.react.find("picker-effort-value").textContent;
+}
+
+/* ══════════════════════════════════════════════════════════════════════ */
+
+section("47. 智能体协作开关：判定是“官方开关注册在 options 槽被我们遮蔽”的替代品");
+{
+  /*
+   * 官方那颗 Use Agent Teams 开关的注册面（conversation.input.model 的 options 槽，id agent-team）
+   * 永远渲染不出来 —— 那条槽被我们 priority −1 遮蔽了。于是由我们自己在自建面板里补一颗，
+   * 取值/显隐规则对照官方 TeamModeToggle 逐行核对：
+   *   · useSession(快照 => 快照.subagent !== null)       → 隐藏
+   *   · useSessions(台面 => 台面.byId[会话].origin === "subagent") → 隐藏
+   *   · useProjection("agentTeam") 为 undefined           → 隐藏（投影没到，宁可藏也不瞎猜）
+   *   · ctx.remote.agentTeams 不可用                      → 隐藏
+   *   · 翻转动作 = ctx.remote.agentTeams.setEnabled(sessionId, enabled)
+   *
+   * 测试台的 kit 钩子都是**普通函数**（渲染器把标准 kit 钩子原样注入组件 props），
+   * 所以这里直接通过 `options.props` 喂假钩子（返回进真实 selector 的结果）。
+   */
+
+  // (a) 默认装配（没有 kit 钩子）→ 判据命中「隐藏」，不渲染、不报错、不调远程
+  {
+    const scene = await setupPicker();
+    const { react, host } = scene;
+    await scene.toggle();
+    eq(react.find("picker-team"), null, "[47] 没有投影（useProjection 缺席）→ 整张卡片不渲染");
+    eq(host.teamCalls.length, 0, "[47] 全程没有调用 setEnabled");
+    ok(react.find("picker-panel") !== null, "[47] 面板本体照常渲染（智能体协作是附赠，不拖累主功能）");
+  }
+
+  // (b) 投影 enabled=true + 可用服务 → 卡片在，开关开着；点击 → 调 setEnabled(sessionId, false)
+  {
+    const scene = await setupPicker({
+      props: {
+        useProjection: () => ({ enabled: true }),
+        useSession: () => null,
+        useSessions: () => null,
+      },
+    });
+    const { react, host } = scene;
+    await scene.toggle();
+    const card = react.find("picker-team");
+    ok(card !== null, "[47] enabled=true 且服务可用 → 智能体协作卡片渲染");
+    const sw = react.find("picker-team-switch");
+    ok(sw !== null, "[47] 开关按钮在");
+    eq(sw.getAttribute("aria-checked"), "true", "[47] 投影 enabled=true → aria-checked=true");
+    sw.fire("onClick", {});
+    await settle();
+    eq(host.teamCalls.length, 1, "[47] 点击翻转调了一次 setEnabled");
+    eq(host.teamCalls[0].id, "session-abcdef", "[47] 传的就是当前会话 id（kit 的 sessionId）");
+    eq(host.teamCalls[0].enabled, false, "[47] 开着时点一下 → 请求关闭（enabled=false）");
+    eq(react.find("picker-team-error"), null, "[47] 成功路径不出现错误行");
+  }
+
+  // (c) 失败路径：setEnabled 返回 {error:{message}} → 卡片上内联报错（官方 confirm 对话框够不着）
+  {
+    const scene = await setupPicker({
+      props: {
+        useProjection: () => ({ enabled: false }),
+        useSession: () => null,
+        useSessions: () => null,
+      },
+      host: {
+        teamSetEnabled: () => ({ error: { message: "boom" } }),
+      },
+    });
+    const { react, host } = scene;
+    await scene.toggle();
+    react.find("picker-team-switch").fire("onClick", {});
+    await settle();
+    eq(host.teamCalls.length, 1, "[47] 失败路径照样把请求发出去了");
+    eq(host.teamCalls[0].enabled, true, "[47] 关着时点一下 → 请求开启（enabled=true）");
+    const err = react.find("picker-team-error");
+    ok(err !== null, "[47] 失败时出现错误行");
+    ok(String(err.textContent).indexOf("boom") >= 0, "[47] 错误行显示的就是宿主回报的原话（boom）");
+  }
+
+  // (d) useSession 说「当前会话是子代理」→ 隐藏（与官方 TeamModeToggle 同判据）
+  {
+    const scene = await setupPicker({
+      props: {
+        useProjection: () => ({ enabled: true }),
+        useSession: (selector) => selector({ subagent: {} }),
+        useSessions: () => null,
+      },
+    });
+    const { react, host } = scene;
+    await scene.toggle();
+    eq(react.find("picker-team"), null, "[47] 子代理会话 → 不渲染（addressedChild 判据）");
+    eq(host.teamCalls.length, 0, "[47] 隐藏时当然也不调远程");
+  }
+
+  // (e) useSessions 说「台面上这个会话是子代理」→ 隐藏（listedChild 判据）
+  {
+    const scene = await setupPicker({
+      props: {
+        useProjection: () => ({ enabled: true }),
+        useSession: () => null,
+        useSessions: (selector) => selector({ byId: { "session-abcdef": { origin: "subagent" } } }),
+      },
+    });
+    const { react } = scene;
+    await scene.toggle();
+    eq(react.find("picker-team"), null, "[47] 台面上列为子代理 → 不渲染（listedChild 判据）");
+  }
+
+  // (f) useProjection 返回 undefined（投影还没到）→ 隐藏
+  {
+    const scene = await setupPicker({
+      props: {
+        useProjection: () => undefined,
+        useSession: () => null,
+        useSessions: () => null,
+      },
+    });
+    const { react } = scene;
+    await scene.toggle();
+    eq(react.find("picker-team"), null, "[47] 投影未到 → 不渲染（宁缺毋滥）");
+  }
 }
 
 /* ══════════════════════════════════════════════════════════════════════ */
