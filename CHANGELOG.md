@@ -11,6 +11,28 @@
 
 ---
 
+## 1.3.12 — provider 多 / 名字长时，模型列表被遮住且滚不到
+
+真机反馈（用户截图）：一级页里 `ZCode Start Plan（赠送免费 plan）` 折成两行，
+最后一行 `WorkBuddy Global…` 只露出半截 —— **再往下既看不到也滑不到**。
+
+根因是两条叠加：
+
+- `.cxp-row` 里那颗名字 span 没有 `nowrap`，长名字折行 → 该行实高 62px，
+  而 `viewportHeightFor` 是按**每行恰好 41px** 算总高的（算式驱动，不是量出来的），差值逐行累积；
+- 一级页高度**没有上限**（`SEC_H + providers × ROW_H`），而 `.cxp-page[data-slot='1']`
+  不是滚动容器 —— 超出 `overflow:hidden` 的部分被**永久裁掉**（二级页有 `.cxp-list` 兜着，一级页一直没有）。
+
+修法三处：
+
+- 名字 span 改 `.cxp-row__name`：`nowrap` + `ellipsis` + `title` 给全名，**绝不折行**；
+- 一级页高度封顶：`SEC_H + min(providers × ROW_H, LIST_MAX_H) + 提示块`（与二级页同一口径）；
+- 一级页补 `overflow-y:auto` 作为滚动安全网 —— 即便将来行高常量又偏了，也还能滚到剩下的行。
+
+细节与断言 → [INCIDENTS.md 第 11 条](INCIDENTS.md)。测试 919 → **930**。
+
+---
+
 ## 1.3.11 — 自建面板里补一颗「智能体协作」开关
 
 官方那颗 *Use Agent Teams* 开关注册在 `conversation.input.model` 的 **options 槽**（id `agent-team`）；

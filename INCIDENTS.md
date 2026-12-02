@@ -21,6 +21,7 @@
 > | 8 | 浅色主题的星尘是深色小点 | 星尘跟着主题令牌走，而它永远落在蓝紫填充层上 |
 > | 9 | 换模型总落在最高档 | 默认档位取"最后一档"，用户要的是正中 |
 | 10 | 输入区里找不到「智能体协作」开关 | 官方那颗 Use Agent Teams 开关注册在 options 槽、被我们 priority −1 遮蔽 |
+| 11 | 模型列表被遮住、滑不到下面的模型 | 名字折行让实算行高偏离常量 + 一级页无上限且不能滚动 |
 
 ---
 
@@ -271,6 +272,42 @@ single 槽**最低者渲染**，于是官方 `ModelSelect` **以及它的 option
 **断言**：第 47 节 19 条（缺投影不渲染 / 开着时点一下请求关闭 / 失败路径照发请求且内联错误 /
 子代理两类判据都藏）。第 1 节与第 45 节盯着 inject 清单里有 `remote.agentTeams`，
 测试台的假宿主据此补了 `remote.agentTeams.setEnabled` 的调用记录。
+
+---
+
+## 11. 模型列表被遮住、滑不到下面的模型（1.3.12）
+
+**现场**：用户截图 —— 一级页里 `ZCode Start Plan（赠送免费 plan）` 折成两行，
+最后一行 `WorkBuddy Global…` 只露出半截，再往下**既看不到也滚不到**；
+底下「推理等级」卡片把剩下的空间全占了。
+
+**根因**（两条叠加，缺一不可）：
+
+1. **折行把行高算偏了**：`.cxp-row` 里那颗名字 span 没有 `nowrap`，名字一长就折成两行，
+   该行实高从 41px 变成 62px。而 `viewportHeightFor` 是**算式驱动**的
+   （`SEC_H + providers × ROW_H`，离线测试台没有布局引擎，只能算不能量），
+   每一行多出来的 21px 都让视口少算一点，误差逐行累积。
+2. **一级页没有滚动容器，高度也没有上限**：二级页的模型列表有 `.cxp-list`
+   （`max-height:252px; overflow-y:auto`）兜着，一级页却直接把
+   `providers.length × 41` 全算进视口高度 —— provider 一多（截图里 12 个）视口就要 522px，
+   面板被撑到输入框上方之外，而 `.cxp-viewport` 是 `overflow:hidden`：
+   超出部分**被裁掉且无法滚回**。
+
+**修法**：
+
+- 名字 span 改 `.cxp-row__name`：`nowrap` + `text-overflow:ellipsis` + `title` 给全名。
+  折行解决不了任何问题（横向空间本来就不够），截断才是对的。
+- 一级页高度封顶：`SEC_H + min(providers × ROW_H, LIST_MAX_H) + noticeHeightFor(...)`，
+  与二级页共用同一个 `LIST_MAX_H` 常量。
+- 一级页补 `.cxp-viewport[data-view='1'] .cxp-page[data-slot='1']{overflow-y:auto}`：
+  即便将来行高常量又偏了，也还能滚到剩下的行 —— 不会再出现"永久够不着"。
+
+**断言**：第 48 节 11 条（`nowrap`/`ellipsis` 规则在、一级页是滚动容器、
+12 个 provider 时封顶 = 30+252 且明确小于 30+12×41、2 个 provider 时不封顶、
+真渲染出的名字 span 带 `.cxp-row__name` 且 `title` 是全名）。
+
+**教训**：只要高度是**算出来的**（而不是量出来的），任何"某行会比常量高"的可能性
+都必须从源头掐掉（`nowrap`），并且给一条滚动兜底 —— 两者缺一，误差就会变成"看不见也点不到"。
 
 ---
 

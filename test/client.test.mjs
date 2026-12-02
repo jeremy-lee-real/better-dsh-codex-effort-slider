@@ -3778,6 +3778,91 @@ section("47. 智能体协作开关：判定是“官方开关注册在 options �
   }
 }
 
+section("48. 真机事故：provider 多/名字长时「模型被遮住、滑不到下面的模型」（1.3.12）");
+{
+  /*
+   * 用户截图：一级页里 `ZCode Start Plan（赠送免费 plan）` 折成两行，最后一行
+   * `WorkBuddy Global…` 只露出半截 —— 再往下**既看不到也滚不到**。
+   *
+   * 根因是两条叠加：
+   *   ① `.cxp-row` 里那颗名字 span 没有 `nowrap`，名字一长就折行 → 该行实高 62px，
+   *      而 `viewportHeightFor` 按**每行恰好 41px** 算总高，差值逐行累积；
+   *   ② 一级页高度**没有上限**，且 `.cxp-page[data-slot='1']` 不是滚动容器 ——
+   *      于是超出 `overflow:hidden` 的部分被永久裁掉（二级页有 `.cxp-list` 兜着，一级页一直没有）。
+   */
+  const scene = await setupPicker({
+    host: {
+      snapshot: snapshotOf({
+        groups: [{
+          id: "zcode",
+          name: "ZCode Start Plan（赠送免费 plan）",
+          models: [{ id: "z1", name: "Z1", reasoning: { defaultEffort: "low", efforts: [{ id: "low", name: "Low" }] } }],
+        }],
+      }),
+    },
+  });
+  const { react, internals } = scene;
+  const picker = internals.picker;
+  const css = internals.PICKER_CSS;
+
+  // (a) 名字不许折行：折行会让实算行高偏离常量，而高度是算出来的、不是量出来的
+  ok(
+    css.indexOf(".cxp-row__name{") > 0 && /\.cxp-row__name\{[^}]*white-space:nowrap/.test(css),
+    "[48] provider 名字 `nowrap`（长名字截断 + 悬浮给全名，绝不折行）",
+  );
+  ok(
+    /\.cxp-row__name\{[^}]*text-overflow:ellipsis/.test(css),
+    "[48] 截断处有省略号（看得出还有内容）",
+  );
+
+  // (b) 一级页自己就是滚动容器 —— 就算行高再算偏，也还能滚到剩下的行
+  ok(
+    /\.cxp-viewport\[data-view='1'\] \.cxp-page\[data-slot='1'\]\{[^}]*overflow-y:auto/.test(css),
+    "[48] 一级页有 `overflow-y:auto`（不再被 `overflow:hidden` 永久裁掉）",
+  );
+
+  // (c) 一级页高度有了上限：provider 再多也不许把面板撑爆
+  const manyProviders = picker.readCatalog(snapshotOf({
+    groups: Array.from({ length: 12 }, (_, i) => ({
+      id: "p" + i,
+      name: i === 0 ? "ZCode Start Plan（赠送免费 plan）" : "Provider " + i,
+      models: [{ id: "m" + i, name: "M" + i, reasoning: { defaultEffort: "low", efforts: [{ id: "low", name: "Low" }] } }],
+    })),
+  }));
+  eq(manyProviders.providers.length, 12, "[48] 目录里 12 个 provider（截图里的量级）");
+  eq(
+    picker.viewportHeightFor(manyProviders, 1, "", null),
+    30 + 252,
+    "[48] 12 个 provider 时一级页封顶 = 小节 30 + 列表上限 252（以前是 30 + 12×41 = 522）",
+  );
+  ok(
+    picker.viewportHeightFor(manyProviders, 1, "", null) < 30 + 12 * 41,
+    "[48] 确实比「每行都算进去」矮 —— 这正是面板不被撑爆的原因",
+  );
+  // 少的时候不封顶（不该无谓地留白/滚动）
+  const twoProviders = picker.readCatalog(snapshotOf({
+    groups: [
+      { id: "a", name: "A", models: [{ id: "ma", name: "MA", reasoning: { defaultEffort: "low", efforts: [{ id: "low", name: "Low" }] } }] },
+      { id: "b", name: "B", models: [{ id: "mb", name: "MB", reasoning: { defaultEffort: "low", efforts: [{ id: "low", name: "Low" }] } }] },
+    ],
+  }));
+  eq(picker.viewportHeightFor(twoProviders, 1, "", null), 30 + 2 * 41, "[48] 只有 2 个 provider 时不封顶（30 + 2×41）");
+
+  // (d) 真渲染出来的那颗名字 span 带上了这个 class（否则 CSS 白写）
+  await scene.toggle();
+  const row = react.find("picker-provider");
+  ok(row !== null, "[48] provider 行渲染出来了");
+  ok(
+    String(row.textContent).indexOf("ZCode Start Plan（赠送免费 plan）") >= 0,
+    "[48] 长名字仍然完整显示（只是不折行，靠截断 + title）",
+  );
+  const nameSpan = (row.children || []).filter(
+    (child) => String(child.className || "").indexOf("cxp-row__name") >= 0,
+  )[0];
+  ok(nameSpan !== undefined, "[48] 名字 span 用的是 `.cxp-row__name`（nowrap 规则的落点）");
+  eq(nameSpan && nameSpan.getAttribute("title"), "ZCode Start Plan（赠送免费 plan）", "[48] 截断后靠 title 给全名");
+}
+
 /* ══════════════════════════════════════════════════════════════════════ */
 
 console.log(`\n${failed === 0 ? "全部通过 ✅" : "有失败 ❌"} （${passed} 项通过，${failed} 项失败）`);
