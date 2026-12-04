@@ -3865,6 +3865,148 @@ section("48. 真机事故：provider 多/名字长时「模型被遮住、滑不
 
 /* ══════════════════════════════════════════════════════════════════════ */
 
+section("49. 「免费」红标：宿主目录的 badge / 模型名 / provider 名三处都认（1.3.13）");
+{
+  /*
+   * 用户要求："如果模型是免费的就让模型名字旁边显示红色的免费或者 free now"。
+   *
+   * ⚠️ 关键事实：**DSH 的模型目录里没有价格字段**。`ModelCatalogModel` 只有
+   * id / name / description / reasoning / badge —— 所以"免费"只能从这三处读：
+   *   ① provider 自己打的 `badge`（`{ text, tone }`，text 可能是按语言分键的表）；
+   *   ② 模型自己的 id / 显示名（`hy4flash-free`）；
+   *   ③ **所属 provider 的名字**（`ZCode Start Plan（赠送免费 plan）` —— 整个渠道都是赠送额度）。
+   * 判断不出来就一律不标：错标一颗「免费」比不标更糟。
+   */
+  const scene = await setupPicker();
+  const { picker, internals } = scene;
+
+  // ── (a) 判定的三个纯函数：边界要钉死 ──
+  eq(picker.looksFree("限时免费"), true, "[49] 中文「限时免费」算免费");
+  eq(picker.looksFree("免费"), true, "[49] 中文「免费」算免费");
+  eq(picker.looksFree("Free now"), true, "[49] 英文 Free 也认（大小写不敏感）");
+  eq(picker.looksFree("hy4flash-free"), true, "[49] id 里的 -free 也算");
+  eq(picker.looksFree("DeepSeek-V4.1-Flash"), false, "[49] 普通模型名不算免费");
+  eq(picker.looksFree(""), false, "[49] 空串不算免费");
+  eq(picker.looksFree(null), false, "[49] null 不算免费（不抛错）");
+  eq(picker.looksFree(undefined), false, "[49] undefined 不算免费（不抛错）");
+  eq(picker.looksFree(123), false, "[49] 非字符串不算免费（不抛错）");
+
+  // badge.text 既可能是字符串，也可能是按语言分键的表
+  eq(picker.badgeTextsOf({ text: "限时免费", tone: "success" }).join("|"), "限时免费", "[49] badge.text 是字符串时直接取");
+  eq(
+    picker.badgeTextsOf({ text: { en: "Free now", zh: "限时免费" }, tone: "success" }).join("|"),
+    "Free now|限时免费",
+    "[49] badge.text 是语言表时把所有文案都摊平（判断用，不用于显示）",
+  );
+  eq(picker.badgeTextsOf(null).length, 0, "[49] badge 缺席 → 空数组（不抛错）");
+  eq(picker.badgeTextsOf({ text: {} }).length, 0, "[49] badge.text 是空表 → 空数组");
+  eq(picker.anyLooksFree(["夜间折扣", "限时免费"]), true, "[49] 一组文案里任意一句说免费即可");
+  eq(picker.anyLooksFree(["夜间折扣", "8 折"]), false, "[49] 都不说免费 → false");
+
+  // ── (b) readCatalog 的三条判据各来一个场景 ──
+  const freeFromBadge = picker.readCatalog(snapshotOf({
+    groups: [{
+      id: "workbuddy",
+      name: "WorkBuddy",
+      models: [
+        { id: "hy4flash-free", name: "Hy4 flash", badge: { text: "限时免费", tone: "success" }, reasoning: { defaultEffort: "high", efforts: [{ id: "high", name: "High" }] } },
+        { id: "hy4flash", name: "Hy4 flash", reasoning: { defaultEffort: "high", efforts: [{ id: "high", name: "High" }] } },
+      ],
+    }],
+  }));
+  eq(freeFromBadge.providers[0].models[0].free, true, "[49] ① 目录 badge 说「限时免费」→ free=true");
+  eq(freeFromBadge.providers[0].models[1].free, false, "[49] 同 provider 里没有 badge 的另一个模型 → 不标免费");
+
+  const freeFromName = picker.readCatalog(snapshotOf({
+    groups: [{
+      id: "p1",
+      name: "P1",
+      models: [{ id: "hy4flash-free", name: "Hy4 flash（试用）", reasoning: { defaultEffort: "high", efforts: [{ id: "high", name: "High" }] } }],
+    }],
+  }));
+  eq(freeFromName.providers[0].models[0].free, true, "[49] ② 模型 id 里带 free → free=true");
+
+  const freeFromProvider = picker.readCatalog(snapshotOf({
+    groups: [{
+      id: "zcode",
+      name: "ZCode Start Plan（赠送免费 plan）",
+      models: [{ id: "glm-5.3-flash", name: "GLM-5.3-Flash", reasoning: { defaultEffort: "high", efforts: [{ id: "high", name: "High" }] } }],
+    }],
+  }));
+  eq(
+    freeFromProvider.providers[0].models[0].free,
+    true,
+    "[49] ③ provider 名字里带「免费」→ 它下面所有模型都算免费（截图里那个渠道）",
+  );
+
+  const notFree = picker.readCatalog(snapshotOf({
+    groups: [{
+      id: "deepseek",
+      name: "DeepSeek",
+      models: [{ id: "deepseek-v4.1-flash", name: "DeepSeek-V4.1-Flash", reasoning: { defaultEffort: "high", efforts: [{ id: "high", name: "High" }] } }],
+    }],
+  }));
+  eq(notFree.providers[0].models[0].free, false, "[49] 三处都没说免费 → free=false（不乱标）");
+
+  // ── (c) 真的渲染出来：二级页模型行 + 收起态按钮 ──
+  {
+    const uiScene = await setupPicker({
+      host: {
+        snapshot: snapshotOf({
+          provider: "workbuddy",
+          model: "hy4flash-free",
+          groups: [{
+            id: "workbuddy",
+            name: "WorkBuddy",
+            models: [
+              { id: "hy4flash-free", name: "Hy4 flash", badge: { text: "限时免费", tone: "success" }, reasoning: { defaultEffort: "high", efforts: [{ id: "high", name: "High" }] } },
+              { id: "hy4flash", name: "Hy4 flash paid", reasoning: { defaultEffort: "high", efforts: [{ id: "high", name: "High" }] } },
+            ],
+          }],
+        }),
+      },
+    });
+    const { react } = uiScene;
+
+    // 收起态：当前模型免费 → 按钮里就有那颗红标
+    const triggerFree = react.find("picker-trigger-free");
+    ok(triggerFree !== null, "[49] 收起态按钮上出现「免费」标记（不用点开就知道）");
+    eq(String(triggerFree.textContent), "免费", "[49] 收起态文案就是「免费」");
+
+    // 二级页：免费那一行有，付费那行没有
+    await uiScene.toggle();
+    react.findAll("picker-provider")[0].fire("onClick", {});
+    await settle();
+    const freeRows = react.findAll("picker-free");
+    eq(freeRows.length, 1, "[49] 二级页里只有免费的那个模型带标记（另一个不标）");
+    eq(String(freeRows[0].textContent), "免费", "[49] 标记文案是「免费」");
+    const freeRow = freeRows[0].closest === undefined
+      ? null
+      : freeRows[0].closest('[data-ces-part="picker-model"]');
+    if (freeRow !== null) {
+      ok(String(freeRow.textContent).indexOf("Hy4 flash") >= 0, "[49] 标记挂在「Hy4 flash」那一行里");
+    } else {
+      ok(
+        String(freeRows[0].parentNode.textContent).indexOf("Hy4 flash") >= 0,
+        "[49] 标记挂在「Hy4 flash」那一行里",
+      );
+    }
+    ok(
+      String(react.findAll("picker-model").map((n) => n.textContent).join("|")).indexOf("Hy4 flash paid") >= 0,
+      "[49] 付费那一行照常渲染（只是没有标记）",
+    );
+
+    // 样式：红字 + 不参与截断
+    const css = internals.PICKER_CSS;
+    ok(css.indexOf(".cxp-free{") > 0, "[49] 有 `.cxp-free` 规则");
+    ok(/\.cxp-free\{[^}]*color:var\(--dsw-alias-state-error-primary,#e5484d\)/.test(css), "[49] 用的是官方危险色（红），并有写死的红兜底");
+    ok(/\.cxp-free\{[^}]*flex:none/.test(css), "[49] `flex:none`：名字被截断时标记不被挤掉");
+    ok(css.indexOf(".cxp-trigger__free{") > 0, "[49] 收起态那颗也有独立规则");
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════ */
+
 console.log(`\n${failed === 0 ? "全部通过 ✅" : "有失败 ❌"} （${passed} 项通过，${failed} 项失败）`);
 if (failed > 0) {
   console.log("失败项：");

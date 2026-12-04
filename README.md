@@ -6,8 +6,8 @@
 > *A Codex-style reasoning-effort slider for DeepSeek Harness. Continuous drag, per-level colors, particle
 > effects that intensify with effort, light/dark aware.*
 
-![version](https://img.shields.io/badge/version-1.3.12-blue?style=flat-square)
-![tests](https://img.shields.io/badge/tests-930%20passing-brightgreen?style=flat-square)
+![version](https://img.shields.io/badge/version-1.3.13-blue?style=flat-square)
+![tests](https://img.shields.io/badge/tests-960%20passing-brightgreen?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-green?style=flat-square)
 ![dsh](https://img.shields.io/badge/DSH-0.2.0--rc.2-5b6ef5?style=flat-square)
 
@@ -44,6 +44,10 @@
 - **越往右越"通电"**：高档位亮起紫色星云与星尘粒子，粒子数与横穿速度随位置变化。
 - **接管官方模型席，不并排**：输入区仍然只有一颗 `模型名 · 档位名 ⌄`，点开是自建的两级面板
   （provider 列表 → 模型列表 + 搜索），**点模型不关面板**、滑条立刻跟到新模型的档位。
+- **免费模型标一颗红「免费」**：模型名右边（二级页每一行 + 收起态按钮上）显示红色小胶囊。
+  DSH 目录里没有价格字段，所以按三处证据推断 —— provider 自己打的 `badge`（如「限时免费」）、
+  模型 id/名字里的 `free`、以及**所属渠道名**（如「ZCode Start Plan（赠送免费 plan）」）；
+  判断不出来就一律不标，绝不乱标。
 - **换模型默认落在中间档**：总档数为偶数时取"中间的下一个"（4 档 → 第 3 档）。
 - **自建面板里带一颗「智能体协作」开关**：官方那颗 *Use Agent Teams* 开关注册在
   `conversation.input.model` 的 options 槽、被我们 priority −1 遮蔽后永远不会渲染，
@@ -53,7 +57,7 @@
   星尘与旋钮是固定浅色（它们永远落在蓝紫填充层上）。
 - **失败可读、fail-open**：读不到目录、宿主没列 provider、加载失败 —— 面板都会写出**原因原文**
   （含宿主逐 provider 的报错）；任何一步认不出就退回"什么都不做"，绝不把官方界面改坏。
-- **零运行时依赖**，离线断言 **930** 项。
+- **零运行时依赖**，离线断言 **960** 项。
 
 ---
 
@@ -208,6 +212,9 @@ error: profile "desktop" is managed exclusively by the Electron application
   被我们 priority −1 遮蔽后整块表面不挂载；由我们补的一颗语义等价，但官方"关闭时弹确认框"的
   `disableRequest` store 在 agent-team 的 mount 作用域内部、插件够不着，所以关闭**不弹确认框**、
   失败原因直接内联在卡片上（`role="alert"`）。这是有意的简化，见 [INCIDENTS.md 第 10 条](INCIDENTS.md)。
+- **「免费」是推断出来的，不是读出来的**：DSH 的模型目录里没有价格字段，所以只能按
+  `badge` / 模型名 / 渠道名三处证据推断；某个渠道既没打标签、名字里也没写 free，就不会标
+  （宁可漏标也不乱标）。见 [INCIDENTS.md 第 12 条](INCIDENTS.md)。
 - **模型列表与档位来自宿主目录**：目录没列到的模型，面板里也就看不到；徽标的"几档"同样以目录为准
   （目录还没列到、又不在本地兜底清单里时，宁可不显示徽标）。
 - **一级页的 provider 列表最多滚一屏**（`LIST_MAX_H` = 252px）：provider 特别多时在页内滚动，
@@ -226,7 +233,7 @@ error: profile "desktop" is managed exclusively by the Electron application
 
 ```powershell
 npm run build     # lib/client.picker.src.js → lib/client.picker.js（幂等；生成物别手改）
-npm test          # 离线断言套件（930 项；pretest 会自动先 build）
+npm test          # 离线断言套件（960 项；pretest 会自动先 build）
 npm run preview   # 生成 preview/panel.html（浏览器打开即可拖、切深浅色、切 4/2/6 档）
 ```
 
@@ -274,7 +281,7 @@ lib/
   client.picker.js      上面那个的构建产物（包内 chunk，别手改）
 build/pack-picker.mjs   把 picker 源码包成自注册 chunk
 test/
-  client.test.mjs       离线断言套件（930 项）
+  client.test.mjs       离线断言套件（960 项）
   harness.mjs           保状态 React 桩 + 假 DOM + 假官方菜单
 preview/
   make-preview.mjs      生成 preview/panel.html（观感预览页）
@@ -291,7 +298,7 @@ cordis.patch.yml        bundle 补丁层（声明本插件在组合里的一行�
 | 文档 | 内容 |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 怎么实现的：两套 UI、接管时序、DOM 锚点、数据路径、色彩/粒子数学、稳健性清单、测试台 |
-| [INCIDENTS.md](INCIDENTS.md) | **真机事故复盘**（十一条）：现场 → 根因 → 修法 → 断言。装不上/界面不对时先翻这份 |
+| [INCIDENTS.md](INCIDENTS.md) | **真机事故复盘**（十二条）：现场 → 根因 → 修法 → 断言。装不上/界面不对时先翻这份 |
 | [CHANGELOG.md](CHANGELOG.md) | 逐版改动流水 |
 | [MODIFICATIONS.md](MODIFICATIONS.md) | 相对上游的主题式改动清单、移植对照与取舍 |
 
