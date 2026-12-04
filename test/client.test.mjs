@@ -3968,10 +3968,20 @@ section("49. 「免费」红标：宿主目录的 badge / 模型名 / provider �
     });
     const { react } = uiScene;
 
-    // 收起态：当前模型免费 → 按钮里就有那颗红标
-    const triggerFree = react.find("picker-trigger-free");
-    ok(triggerFree !== null, "[49] 收起态按钮上出现「免费」标记（不用点开就知道）");
-    eq(String(triggerFree.textContent), "免费", "[49] 收起态文案就是「免费」");
+    // 收起态：**不显示**标记（用户反馈：只在切换模型的列表里显示，不在对话框显示）
+    eq(
+      react.find("picker-trigger-free"),
+      null,
+      "[49] 收起态那颗常驻按钮上**没有**「免费」标记（用户明确要求：不在对话框显示）",
+    );
+    ok(
+      String(react.find("picker-trigger").textContent).indexOf("免费") < 0,
+      "[49] 按钮文字里也读不到「免费」（不是只藏了节点）",
+    );
+    ok(
+      internals.PICKER_CSS.indexOf(".cxp-trigger__free") < 0,
+      "[49] 连 `.cxp-trigger__free` 规则都不留（防止以后又被加回来）",
+    );
 
     // 二级页：免费那一行有，付费那行没有
     await uiScene.toggle();
@@ -4001,7 +4011,6 @@ section("49. 「免费」红标：宿主目录的 badge / 模型名 / provider �
     ok(css.indexOf(".cxp-free{") > 0, "[49] 有 `.cxp-free` 规则");
     ok(/\.cxp-free\{[^}]*color:var\(--dsw-alias-state-error-primary,#e5484d\)/.test(css), "[49] 用的是官方危险色（红），并有写死的红兜底");
     ok(/\.cxp-free\{[^}]*flex:none/.test(css), "[49] `flex:none`：名字被截断时标记不被挤掉");
-    ok(css.indexOf(".cxp-trigger__free{") > 0, "[49] 收起态那颗也有独立规则");
   }
 }
 

@@ -6,7 +6,7 @@
 > *A Codex-style reasoning-effort slider for DeepSeek Harness. Continuous drag, per-level colors, particle
 > effects that intensify with effort, light/dark aware.*
 
-![version](https://img.shields.io/badge/version-1.3.13-blue?style=flat-square)
+![version](https://img.shields.io/badge/version-1.3.14-blue?style=flat-square)
 ![tests](https://img.shields.io/badge/tests-960%20passing-brightgreen?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-green?style=flat-square)
 ![dsh](https://img.shields.io/badge/DSH-0.2.0--rc.2-5b6ef5?style=flat-square)
@@ -44,7 +44,7 @@
 - **越往右越"通电"**：高档位亮起紫色星云与星尘粒子，粒子数与横穿速度随位置变化。
 - **接管官方模型席，不并排**：输入区仍然只有一颗 `模型名 · 档位名 ⌄`，点开是自建的两级面板
   （provider 列表 → 模型列表 + 搜索），**点模型不关面板**、滑条立刻跟到新模型的档位。
-- **免费模型标一颗红「免费」**：模型名右边（二级页每一行 + 收起态按钮上）显示红色小胶囊。
+- **免费模型标一颗红「免费」**：只在**切换模型的列表**（二级页每一行）里显示，输入框那颗按钮上不显示。
   DSH 目录里没有价格字段，所以按三处证据推断 —— provider 自己打的 `badge`（如「限时免费」）、
   模型 id/名字里的 `free`、以及**所属渠道名**（如「ZCode Start Plan（赠送免费 plan）」）；
   判断不出来就一律不标，绝不乱标。
