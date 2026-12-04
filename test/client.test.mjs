@@ -4016,6 +4016,141 @@ section("49. 「免费」红标：宿主目录的 badge / 模型名 / provider �
 
 /* ══════════════════════════════════════════════════════════════════════ */
 
+section("50. 滑到最高档浮出「更快消耗使用额度」（1.3.15，参照 dsh-codex-effort-slider-ultra）");
+{
+  /*
+   * 参照插件（wgica/dsh-codex-effort-slider-ultra）的做法：滑到 Ultra 时在官方那一行
+   * 盖一条渐变文字，停留 1400ms 后淡出 300ms。我们是自建面板，所以盖在**卡片标题行**上。
+   *
+   * 一处**有意的差异**：它是离散动作（点亮 Ultra 时播一次），我们的滑条是连续的 ——
+   * 快速拖过最高档会一路触发，所以加了 FLASH_SETTLE_MS 停稳确认：拖过去不算，停下才算。
+   */
+  const scene = await setupPicker({
+    host: {
+      snapshot: snapshotOf({
+        groups: [{
+          id: "p1",
+          name: "P1",
+          models: [{
+            id: "m4",
+            name: "M4",
+            reasoning: {
+              defaultEffort: "high",
+              efforts: [
+                { id: "off", name: "Off" },
+                { id: "low", name: "Low" },
+                { id: "high", name: "High" },
+                { id: "max", name: "Max" },
+              ],
+            },
+          }],
+        }],
+      }),
+    },
+  });
+  const { react, picker, internals } = scene;
+  await scene.toggle();
+  const css = internals.PICKER_CSS;
+
+  // ── (a) 配色纯函数：末段色必须来自"本插件最高档的颜色" ──
+  const maxLevel = { id: "max", name: "Max" };
+  const topColor = picker.valueColorFor(1, maxLevel);
+  eq(topColor, "rgb(124,108,246)", "[50] 本插件最高档的档位名颜色 = rgb(124,108,246)");
+  const gradient = picker.flashGradientFor(maxLevel);
+  ok(gradient.indexOf("linear-gradient(90deg,") === 0, "[50] 是 90° 线性渐变（扫光要横向）");
+  ok(
+    gradient.indexOf(topColor) >= 0,
+    "[50] 渐变**末段**用的就是最高档那个颜色（不是写死的紫）",
+  );
+  ok(gradient.trim().endsWith(topColor + " 100%)"), "[50] 而且确实落在 100% 那一端");
+  ok(gradient.indexOf("#6d28d9") >= 0, "[50] 前段是更深的紫（形成 紫 → 最高档色 的过渡）");
+  ok(gradient.indexOf("#ffffff") >= 0, "[50] 中段插了亮白当扫光高光");
+  // 档位拿不到时也要有兜底，不能生成 "undefined"
+  const noLevel = picker.flashGradientFor(null);
+  ok(noLevel.indexOf("undefined") < 0, "[50] 档位缺席时渐变里不会出现 undefined");
+  ok(noLevel.indexOf("rgb(124,108,246)") >= 0, "[50] 兜底用同一个最高档色");
+  eq(picker.flashGlowFor(maxLevel), "rgba(124,108,246,.55)", "[50] 发光层 = 最高档色 + .55 透明");
+  eq(picker.flashGlowFor(null), "rgba(124,108,246,.55)", "[50] 发光层档位缺席时也兜底");
+
+  // ── (b) 初始（在中间档）不显示 ──
+  eq(react.find("picker-flash"), null, "[50] 初始不在最高档 → 没有提示节点");
+
+  // ── (c) 滑到最高档：先"停稳"才出现 ──
+  const slider = scene.slider(0, 300);
+  slider.fire("onPointerDown", { clientX: 300, pointerId: 1 });
+  await settle();
+  eq(
+    react.find("picker-flash"),
+    null,
+    "[50] 刚拖到最高档的那一帧**还不显示**（要等停稳窗口，快速拖过去不该弹）",
+  );
+  await wait(internals.picker.FLASH_SETTLE_MS + 80);
+  await settle();
+  const flash = react.find("picker-flash");
+  ok(flash !== null, "[50] 停稳之后提示出现了");
+  eq(String(react.find("picker-flash-text").textContent), "更快消耗使用额度", "[50] 文案与参照插件默认值一致");
+  eq(flash.getAttribute("data-out"), "0", "[50] 这一帧还没淡出");
+
+  // 提示挂在标题行里（不是别处）
+  const head = react.find("picker-card").children[0];
+  ok(
+    (head.children || []).indexOf(flash) >= 0,
+    "[50] 提示节点是**卡片标题行**的直接子节点（盖在「推理等级 ⋯ Max」上）",
+  );
+
+  // ── (d) 停留够时间后淡出，再消失 ──
+  /*
+   * ⚠️ 计时是从**停稳之后**开始的（settle → hold → out 三级串联），
+   * 所以这里只等 FLASH_HOLD_MS 的一小部分：上面已经等过 settle 了，
+   * 再加满 HOLD 就会越过"淡出"直接落到"已移除"。
+   */
+  await wait(internals.picker.FLASH_HOLD_MS - 200);
+  await settle();
+  const outFlash = react.find("picker-flash");
+  ok(outFlash !== null, "[50] 停留期结束后还在（只是进入淡出）");
+  eq(outFlash.getAttribute("data-out"), "1", "[50] 已切到淡出态（data-out=1 → CSS 透明度归零）");
+  await wait(internals.picker.FLASH_OUT_MS + 200);
+  await settle();
+  eq(react.find("picker-flash"), null, "[50] 淡出结束后节点移除");
+
+  // ── (e) 播完一轮后，滑走再滑回来 → 还能再播一次（回归：flashWasTopRef 必须被清掉）──
+  slider.fire("onPointerDown", { clientX: 0, pointerId: 2 }); // 先滑下来
+  await settle();
+  eq(react.find("picker-flash"), null, "[50] 滑下来时没有提示（此时本来就没在播）");
+  slider.fire("onPointerDown", { clientX: 300, pointerId: 3 }); // 再滑上去
+  await wait(internals.picker.FLASH_SETTLE_MS + 80);
+  await settle();
+  ok(
+    react.find("picker-flash") !== null,
+    "[50] 播完一轮后再滑到最高档**还能再播**（写测试时抓到的真 bug：标记没清就再也不播了）",
+  );
+
+  // ── (e2) 从最高档滑下来 → 立刻收起，不留残影 ──
+  slider.fire("onPointerDown", { clientX: 0, pointerId: 4 });
+  await settle();
+  eq(react.find("picker-flash"), null, "[50] 滑下来立刻收起（不等定时器走完）");
+
+  // ── (f) CSS 契约：不吃指针、有定位参照、尊重减少动态 ──
+  ok(css.indexOf(".cxp-flash{") > 0, "[50] 有 `.cxp-flash` 规则");
+  ok(/\.cxp-flash\{[^}]*pointer-events:none/.test(css), "[50] `pointer-events:none`：绝不吃拖动");
+  ok(/\.cxp-flash\{[^}]*position:absolute/.test(css), "[50] 绝对定位（浮在标题行之上）");
+  ok(/\.cxp-card__head\{[^}]*position:relative/.test(css), "[50] 标题行是 `position:relative`（定位参照）");
+  ok(css.indexOf(".cxp-flash__glow{") > 0 && /\.cxp-flash__glow\{[^}]*filter:blur\(6px\)/.test(css), "[50] 发光层 blur(6px)");
+  ok(/\.cxp-flash__text\{[^}]*background-clip:text/.test(css), "[50] 正文用 background-clip:text 做渐变字");
+  ok(css.indexOf("@keyframes cxp-flash-in") > 0, "[50] 有入场动画");
+  ok(css.indexOf("@keyframes cxp-flash-sweep") > 0, "[50] 有扫光动画");
+  ok(
+    /\.cxp\[data-motion='reduced'\] \.cxp-flash__stack\{[^}]*animation:cxp-flash-in 1ms/.test(css),
+    "[50] 减少动态效果时直接显示（不滑入）",
+  );
+  ok(
+    /\.cxp\[data-motion='reduced'\] \.cxp-flash__text\{[^}]*animation:none/.test(css),
+    "[50] 减少动态效果时不扫光",
+  );
+}
+
+/* ══════════════════════════════════════════════════════════════════════ */
+
 console.log(`\n${failed === 0 ? "全部通过 ✅" : "有失败 ❌"} （${passed} 项通过，${failed} 项失败）`);
 if (failed > 0) {
   console.log("失败项：");
