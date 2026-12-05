@@ -4182,9 +4182,23 @@ section("50. 滑到最高档浮出「更快消耗使用额度」（1.3.15，参�
       "[50] 发光层同样是 18px（两层不一致会重影）",
     );
 
-    // 留更久：2600ms（原来 1400ms）
-    eq(internals.picker.FLASH_HOLD_MS, 2600, "[50] 停留时长 = 2600ms（用户要求「更久一点」，原 1400）");
+    // 留更久：由"扫光播两遍"算出来（1.3.18），不是拍脑袋的常数
+    eq(internals.picker.FLASH_SWEEP_TIMES, 2, "[50] 扫光播**两遍**（1.3.18 的用户要求）");
+    eq(
+      internals.picker.FLASH_HOLD_MS,
+      internals.picker.FLASH_SWEEP_DELAY_MS + internals.picker.FLASH_SWEEP_MS * 2,
+      "[50] 停留时长 = 延迟 + 单遍时长 × 2 —— 第二遍扫完才淡出",
+    );
+    eq(internals.picker.FLASH_HOLD_MS, 2560, "[50] 算下来是 2560ms");
     ok(internals.picker.FLASH_HOLD_MS > 1400, "[50] 确实比 1.3.15 那版更久");
+    ok(
+      new RegExp(
+        "\\.cxp-flash__text\\{[^}]*animation:cxp-flash-sweep "
+          + (internals.picker.FLASH_SWEEP_MS / 1000) + "s linear "
+          + (internals.picker.FLASH_SWEEP_DELAY_MS / 1000) + "s 2 both",
+      ).test(css),
+      "[50] CSS 里的动画是 `… 1.2s linear 0.16s **2** both`（与常量同源，不会各改各的）",
+    );
   }
 
   // ── (g) CSS 契约：不吃指针、有定位参照、尊重减少动态 ──
