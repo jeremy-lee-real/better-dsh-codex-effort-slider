@@ -4079,13 +4079,70 @@ section("50. 滑到最高档浮出「更快消耗使用额度」（1.3.15，参�
   );
   ok(gradient.trim().endsWith(topColor + " 100%)"), "[50] 而且确实落在 100% 那一端");
   ok(gradient.indexOf("#6d28d9") >= 0, "[50] 前段是更深的紫（形成 紫 → 最高档色 的过渡）");
-  ok(gradient.indexOf("#ffffff") >= 0, "[50] 中段插了亮白当扫光高光");
+  /*
+   * 1.3.19：白高光**搬出**了这张图 —— 字色层是静态的，白光改由独立的光带层负责。
+   * 白高光烘在字色图里正是"跳色"的根源：图一被推动，整行字的颜色就跟着跳变。
+   */
+  ok(gradient.indexOf("#fff") < 0, "[50] 字色图里**没有**白高光（有它就是跳色的根源）");
   // 档位拿不到时也要有兜底，不能生成 "undefined"
   const noLevel = picker.flashGradientFor(null);
   ok(noLevel.indexOf("undefined") < 0, "[50] 档位缺席时渐变里不会出现 undefined");
   ok(noLevel.indexOf("rgb(124,108,246)") >= 0, "[50] 兜底用同一个最高档色");
   eq(picker.flashGlowFor(maxLevel), "rgba(124,108,246,.55)", "[50] 发光层 = 最高档色 + .55 透明");
   eq(picker.flashGlowFor(null), "rgba(124,108,246,.55)", "[50] 发光层档位缺席时也兜底");
+
+  /* ── (a2) 光带几何（1.3.19）：起止点必须让光带**整条跑出文字盒** ──
+   *
+   * 这是"无缝"的全部依据：只有整条光带在盒外，循环回第一遍时接缝处才什么都没有。
+   * 这里不信任实现，用公式**独立验算**一遍：屏幕上的光带 = [a·s + offset, b·s + offset]，
+   * offset = (1 - s) · p。
+   */
+  {
+    const pos = picker.flashSweepPositions();
+    eq(pos.from, 7, "[50] 光带起点 = 7%（这一刻整条光带在文字**右边**之外）");
+    eq(pos.to, 93, "[50] 光带终点 = 93%（这一刻整条光带停在文字**左边**之外）");
+    const s = internals.picker.FLASH_SHINE_SIZE;
+    const [a, b] = internals.picker.FLASH_SHINE_BAND;
+    const offsetOf = (p) => (1 - s) * (p / 100);
+    ok(
+      a * s + offsetOf(pos.from) >= 1 - 1e-9,
+      "[50] 起点时**整条**光带在文字右边之外（左缘 ≥ 1，不是「还露一截」）",
+    );
+    ok(
+      b * s + offsetOf(pos.to) <= 1e-9,
+      "[50] 终点时**整条**光带在文字左边之外（右缘 ≤ 0）",
+    );
+    ok(
+      pos.from < pos.to,
+      "[50] 方向是右 → 左（参照插件「亮带从右边进来、从左边出去」同款，也与星尘同向）",
+    );
+
+    // 光带渐变：带外必须全透明，否则回卷/进出都会露一条硬边
+    const shine = internals.picker.FLASH_SHINE_GRADIENT;
+    const pct = (v) => Math.round(v * 1000) / 10;
+    ok(shine.indexOf("linear-gradient(90deg,") === 0, "[50] 光带是 90° 线性渐变");
+    ok(shine.indexOf("rgba(255,255,255,0) 0%") >= 0, "[50] 光带图**起点**全透明（进场不露边）");
+    ok(shine.indexOf("rgba(255,255,255,0) 100%") >= 0, "[50] 光带图**终点**全透明（出场不露边）");
+    ok(
+      shine.indexOf("rgba(255,255,255,0) " + pct(a) + "%") >= 0
+        && shine.indexOf("rgba(255,255,255,0) " + pct(b) + "%") >= 0,
+      "[50] 带宽两端的透明档与 FLASH_SHINE_BAND 同源（改带宽不会忘了改渐变）",
+    );
+    ok(
+      shine.indexOf("rgba(255,255,255,1) 50%") >= 0,
+      "[50] 光带峰值 = 纯白，落在图的正中（扫过字形时真的被照亮）",
+    );
+    /*
+     * "像一道光"而不是"一根细线"的关键是**软肩**：0 → 1 之间要有若干中间档。
+     * 这条防止将来有人把它简化成一条硬边（硬边扫过去就是"闪烁"，正是要修的毛病）。
+     */
+    const softStops = (shine.match(/rgba\(255,255,255,0?\.[1-9]/g) || []).length;
+    ok(softStops >= 4, "[50] 光带有 ≥4 个中间 alpha 档（软肩，不是硬边）");
+    ok(
+      Math.abs(internals.picker.FLASH_SHINE_BAND[1] - internals.picker.FLASH_SHINE_BAND[0]) <= 0.3,
+      "[50] 带宽 ≤ 0.3 个图宽（=0.9 个字宽）：太宽就成了一块白板推过去",
+    );
+  }
 
   // ── (b) 初始（在中间档）不显示 ──
   eq(react.find("picker-flash"), null, "[50] 初始不在最高档 → 没有提示节点");
@@ -4191,13 +4248,54 @@ section("50. 滑到最高档浮出「更快消耗使用额度」（1.3.15，参�
     );
     eq(internals.picker.FLASH_HOLD_MS, 2560, "[50] 算下来是 2560ms");
     ok(internals.picker.FLASH_HOLD_MS > 1400, "[50] 确实比 1.3.15 那版更久");
+
+    /* 1.3.19：扫光从"字色层"挪到独立的"光带层"。
+     *
+     * 以前 `animation` 挂在 `.cxp-flash__text` 上、推的是**字色图自己的** background-position，
+     * 循环时整行字会跳色（这就是"间断感"的主因）。现在字色层是静态的，只有光带层在动。
+     */
+    const shineRule = (css.match(/\.cxp-flash__shine\{([^}]*)\}/) || [])[1] || "";
+    const sweepDecl = "animation:cxp-flash-sweep "
+      + (internals.picker.FLASH_SWEEP_MS / 1000) + "s cubic-bezier(.37,0,.63,1) "
+      + (internals.picker.FLASH_SWEEP_DELAY_MS / 1000) + "s " + internals.picker.FLASH_SWEEP_TIMES + " both";
+    ok(shineRule !== "", "[50] CSS 里有 `.cxp-flash__shine` 规则");
     ok(
-      new RegExp(
-        "\\.cxp-flash__text\\{[^}]*animation:cxp-flash-sweep "
-          + (internals.picker.FLASH_SWEEP_MS / 1000) + "s linear "
-          + (internals.picker.FLASH_SWEEP_DELAY_MS / 1000) + "s 2 both",
-      ).test(css),
-      "[50] CSS 里的动画是 `… 1.2s linear 0.16s **2** both`（与常量同源，不会各改各的）",
+      shineRule.indexOf(sweepDecl) >= 0,
+      "[50] 扫光挂在**光带层**：1.2s / cubic-bezier(.37,0,.63,1) / 0.16s / 2 遍（与常量同源）",
+    );
+    ok(
+      shineRule.indexOf("animation:") >= 0 && !/\.cxp-flash__text\{[^}]*animation:/.test(css),
+      "[50] 字色层**不再**有动画 —— 跳色的根源被拔掉了",
+    );
+    ok(
+      shineRule.indexOf("background-size:" + internals.picker.FLASH_SHINE_SIZE * 100 + "% 100%") >= 0,
+      "[50] 光带图宽 = 文字宽的三倍（窄带才扫得动）",
+    );
+    ok(
+      shineRule.indexOf("background-repeat:no-repeat") >= 0,
+      "[50] 光带层 `no-repeat` —— 回卷那条硬边不会再出现",
+    );
+    ok(
+      shineRule.indexOf("background-image:" + internals.picker.FLASH_SHINE_GRADIENT) >= 0,
+      "[50] 光带层用的就是那条两端透明的渐变（渲染与断言同源）",
+    );
+    ok(
+      shineRule.indexOf("background-position:" + picker.flashSweepPositions().from + "% 50%") >= 0,
+      "[50] 静态那一帧就是「光带在盒外」的起点（延迟期间也不会露出白光）",
+    );
+    ok(
+      shineRule.indexOf("background-clip:text") >= 0 && shineRule.indexOf("-webkit-background-clip:text") >= 0,
+      "[50] 光带层按字形裁切（否则是一块矩形白板）",
+    );
+    // 光晕与扫光同参数：同一道光的呼吸，不是两套各走各的节奏
+    ok(
+      /\.cxp-flash__glow\{[^}]*animation:cxp-flash-glow 1\.2s ease-in-out 0\.16s 2 both/.test(css),
+      "[50] 光晕呼吸与扫光**同一组参数**（1.2s / 0.16s / 2 遍）",
+    );
+    // 入场：淡入 + 微微上浮（不再是横向滑入）
+    ok(
+      /@keyframes cxp-flash-in\{0%\{opacity:0;transform:translateY\(3px\) scale\(\.985\)\}/.test(css),
+      "[50] 入场是淡入 + 微微上浮（横向滑入那版和扫光方向打架，也显得「抽」）",
     );
   }
 
@@ -4210,13 +4308,29 @@ section("50. 滑到最高档浮出「更快消耗使用额度」（1.3.15，参�
   ok(/\.cxp-flash__text\{[^}]*background-clip:text/.test(css), "[50] 正文用 background-clip:text 做渐变字");
   ok(css.indexOf("@keyframes cxp-flash-in") > 0, "[50] 有入场动画");
   ok(css.indexOf("@keyframes cxp-flash-sweep") > 0, "[50] 有扫光动画");
+  /*
+   * 扫光的两帧必须恰好是 `flashSweepPositions()` 算出来的两个"盒外"位置。
+   * 这条把"无缝"锁死在**关键帧本身**上：将来谁把 0%/100% 改成别的数，
+   * 光带就会在循环处半截露出来 —— 断言立刻红。
+   */
+  ok(
+    css.indexOf(
+      "@keyframes cxp-flash-sweep{0%{background-position:" + picker.flashSweepPositions().from
+        + "% 50%}100%{background-position:" + picker.flashSweepPositions().to + "% 50%}}",
+    ) > 0,
+    "[50] 扫光关键帧 = 90% → 10%（两帧都在盒外，循环时看不见接缝）",
+  );
   ok(
     /\.cxp\[data-motion='reduced'\] \.cxp-flash__stack\{[^}]*animation:cxp-flash-in 1ms/.test(css),
     "[50] 减少动态效果时直接显示（不滑入）",
   );
   ok(
-    /\.cxp\[data-motion='reduced'\] \.cxp-flash__text\{[^}]*animation:none/.test(css),
-    "[50] 减少动态效果时不扫光",
+    /\.cxp\[data-motion='reduced'\] \.cxp-flash__shine\{[^}]*display:none/.test(css),
+    "[50] 减少动态效果时整层光带不画（不是停在中间露出一条白）",
+  );
+  ok(
+    /\.cxp\[data-motion='reduced'\] \.cxp-flash__glow\{[^}]*animation:none/.test(css),
+    "[50] 减少动态效果时光晕不呼吸",
   );
 }
 

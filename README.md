@@ -6,8 +6,8 @@
 > *A Codex-style reasoning-effort slider for DeepSeek Harness. Continuous drag, per-level colors, particle
 > effects that intensify with effort, light/dark aware.*
 
-![version](https://img.shields.io/badge/version-1.3.18-blue?style=flat-square)
-![tests](https://img.shields.io/badge/tests-1021%20passing-brightgreen?style=flat-square)
+![version](https://img.shields.io/badge/version-1.3.19-blue?style=flat-square)
+![tests](https://img.shields.io/badge/tests-1044%20passing-brightgreen?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-green?style=flat-square)
 ![dsh](https://img.shields.io/badge/DSH-0.2.0--rc.2-5b6ef5?style=flat-square)
 
@@ -44,9 +44,11 @@
 - **越往右越"通电"**：高档位亮起紫色星云与白色星尘粒子，**粒子数与横穿速度随位置变化**（档位越高越多，最高档最密）。
 - **接管官方模型席，不并排**：输入区仍然只有一颗 `模型名 · 档位名 ⌄`，点开是自建的两级面板
   （provider 列表 → 模型列表 + 搜索），**点模型不关面板**、滑条立刻跟到新模型的档位。
-- **滑到最高档浮一句「更快消耗使用额度」**：渐变字 18px，从右边滑入、扫光、扫光播两遍、放完第二遍才淡出；显示期间标题行原有的「推理等级 ⋯ Max」会暂时隐去
+- **滑到最高档浮一句「更快消耗使用额度」**：渐变字 18px，淡入后白光**从右往左扫两遍**，
+  放完第二遍才淡出；显示期间标题行原有的「推理等级 ⋯ Max」会暂时隐去
   （参照 `dsh-codex-effort-slider-ultra`）。配色末段取**本插件自己最高档的颜色**；
   加了 120ms 停稳确认 —— 快速拖过去不会弹，停在最高档才弹。
+  白光是一层**两端透明**的独立光带，两遍之间**没有接缝**（字色层全程不动，不会闪）。
 - **免费模型标一颗红「免费」**：只在**切换模型的列表**（二级页每一行）里显示，输入框那颗按钮上不显示。
   DSH 目录里没有价格字段，所以按三处证据推断 —— provider 自己打的 `badge`（如「限时免费」）、
   模型 id/名字里的 `free`、以及**所属渠道名**（如「ZCode Start Plan（赠送免费 plan）」）；
@@ -60,7 +62,7 @@
   星尘与旋钮是固定浅色（它们永远落在蓝紫填充层上）。
 - **失败可读、fail-open**：读不到目录、宿主没列 provider、加载失败 —— 面板都会写出**原因原文**
   （含宿主逐 provider 的报错）；任何一步认不出就退回"什么都不做"，绝不把官方界面改坏。
-- **零运行时依赖**，离线断言 **1021** 项。
+- **零运行时依赖**，离线断言 **1044** 项。
 
 ---
 
@@ -236,7 +238,7 @@ error: profile "desktop" is managed exclusively by the Electron application
 
 ```powershell
 npm run build     # lib/client.picker.src.js → lib/client.picker.js（幂等；生成物别手改）
-npm test          # 离线断言套件（1021 项；pretest 会自动先 build）
+npm test          # 离线断言套件（1044 项；pretest 会自动先 build）
 npm run preview   # 生成 preview/panel.html（浏览器打开即可拖、切深浅色、切 4/2/6 档）
 ```
 
@@ -284,7 +286,7 @@ lib/
   client.picker.js      上面那个的构建产物（包内 chunk，别手改）
 build/pack-picker.mjs   把 picker 源码包成自注册 chunk
 test/
-  client.test.mjs       离线断言套件（1021 项）
+  client.test.mjs       离线断言套件（1044 项）
   harness.mjs           保状态 React 桩 + 假 DOM + 假官方菜单
 preview/
   make-preview.mjs      生成 preview/panel.html（观感预览页）
