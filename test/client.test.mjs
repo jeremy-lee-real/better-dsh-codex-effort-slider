@@ -4412,8 +4412,8 @@ section("51. 星尘（白色粒子）随档位升高而增多；最高档不消�
 
   // ── (d) CSS：用 clip-path 裁可见区，而不是靠元素自身宽度 ──
   ok(
-    /\.cxp-stars\{[^}]*clip-path:inset\(0 calc\(100% - var\(--cxp-fill-w,100%\)\) 0 0\)/.test(css),
-    "[51] `.cxp-stars` 用 `clip-path` 把可见区裁到已填充那一段",
+    /\.cxp-stars\{[^}]*clip-path:inset\(0 calc\(100% - var\(--cxp-fill-w,100%\)\) 0 0 round 10px\)/.test(css),
+    "[51] `.cxp-stars` 用 `clip-path` 裁到已填充那一段，并且**连圆角一起裁**（1.3.22）",
   );
   ok(
     /\.cxp-stars\{[^}]*width:100%/.test(css),
@@ -4423,6 +4423,38 @@ section("51. 星尘（白色粒子）随档位升高而增多；最高档不消�
     !/\.cxp-stars\{[^}]*overflow:hidden/.test(css),
     "[51] 不再用 `overflow:hidden` 裁（那会连粒子一起裁掉）",
   );
+
+  /* ── (d2) 1.3.22：星尘层必须和**彩色条**同形状，粒子不许跑到条外 ──
+   *
+   * 现场（用户截图）：条的上下和圆角外面都飘着白点 —— "粒子效果应该锁定在带颜色的条内，
+   * 不应该出来"。根因是星尘层当时是 `inset:0` + `height:100%`，等于**整个 28px 的滑条**，
+   * 而彩色轨道只有 20px 高、且两端是 10px 圆角；粒子的 `top` 又在 15%~85% → 直接跑到条外。
+   */
+  ok(
+    /\.cxp-stars\{[^}]*height:20px/.test(css),
+    "[51] 星尘层高度 = 轨道高 20px（不是滑条的 28px）",
+  );
+  ok(
+    /\.cxp-stars\{[^}]*top:50%[^}]*transform:translateY\(-50%\)/.test(css),
+    "[51] 星尘层与轨道**同一竖直中线**（`top:50%` + `translateY(-50%)`）",
+  );
+  ok(
+    !/\.cxp-stars\{[^}]*inset:0 auto 0 0/.test(css),
+    "[51] 不再用 `inset:0` 撑满滑条（那是「粒子飘到条外」的根源）",
+  );
+  {
+    const trackH = internals.picker.TRACK_H;
+    let worst = 0;
+    let inside = true;
+    for (let i = 0; i < 22; i += 1) {
+      const top = picker.starTopFor(i);
+      const bottom = (top / 100) * trackH + picker.starSizeFor(i); // 粒子上沿 + 直径
+      if (top < 0 || bottom > trackH) inside = false;
+      worst = Math.max(worst, bottom);
+    }
+    ok(inside && worst > 0, `[51] 22 颗的"上沿 + 直径"都在 20px 轨道内（最低到 ${worst.toFixed(1)}px）`);
+    eq(picker.starTopFor(0) >= 20 && picker.starTopFor(0) <= 80, true, "[51] 泳道落在 20%~80%（留出上下边距）");
+  }
   ok(css.indexOf("--cxp-fill-w") >= 0, "[51] 填充宽度确实作为 CSS 变量传下去了");
 
   /* ── (e) 1.3.20 / 1.3.21：粒子的位置与可见性都不能吊在线程上 ──
