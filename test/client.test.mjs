@@ -4336,7 +4336,7 @@ section("50. 滑到最高档浮出「更快消耗使用额度」（1.3.15，参�
 
 /* ══════════════════════════════════════════════════════════════════════ */
 
-section("51. 星尘（白色粒子）随档位升高而增多，最高档不能消失（1.3.17）");
+section("51. 星尘（白色粒子）随档位升高而增多；最高档不消失、中途档位也不能消失（1.3.17 / 1.3.20）");
 {
   /*
    * 用户实测："思考程度调到最高时白色的粒子效果没有了，粒子效果应该根据思考程度的加大而增多"。
@@ -4424,6 +4424,55 @@ section("51. 星尘（白色粒子）随档位升高而增多，最高档不能�
     "[51] 不再用 `overflow:hidden` 裁（那会连粒子一起裁掉）",
   );
   ok(css.indexOf("--cxp-fill-w") >= 0, "[51] 填充宽度确实作为 CSS 变量传下去了");
+
+  /* ── (e) 1.3.20：粒子的**出生点**也得跟着填充宽度走 ──
+   *
+   * 现场（用户实测）："非最高思考模式切换时白色粒子消失，常态下的粒子效果也消失了"。
+   * 1.3.17 只改了"层多宽"，没改"粒子从哪起飞"：层铺满了整条轨道，但 `.cxp-star` 仍然
+   * `left:100%`（整条轨道右端）出发，行程又只有"填充宽度 + 16px" ——
+   * 于是中途档位它整趟都在 `clip-path` 裁掉的那半截（未填充区）里飞，可见区一个都进不来。
+   * 实拍（无头 Chromium，pct=2/3、11 颗亮着）：填充区里只剩 1~2 个几乎看不见的残点；
+   * 把 `clip-path` 临时关掉立刻能看到一堆 —— 证明粒子一直画着，只是全在裁剪区外。
+   *
+   * 所以这两条断言缺一不可：**出生点 = 填充层右缘**，**行程 ≥ 填充宽度**。
+   */
+  ok(
+    /\.cxp-star\{[^}]*left:var\(--cxp-fill-w,100%\)/.test(css),
+    "[51] `.cxp-star` 的出生点 = `--cxp-fill-w`（通电段右缘，也就是旋钮处）",
+  );
+  ok(
+    !/\.cxp-star\{[^}]*left:100%/.test(css),
+    "[51] 出生点不再是死值 100%（那是「整趟都在裁剪区外飞」的根源）",
+  );
+  {
+    const W = 244;
+    const fillOf = (pct) => picker.TR + pct * (W - picker.TR * 2);
+    for (const pct of [1 / 3, 0.5, 2 / 3, 1]) {
+      const travel = picker.starTravelFor(pct, W);
+      ok(
+        travel >= fillOf(pct),
+        `[51] pct=${pct.toFixed(2)}：行程 ${travel}px ≥ 填充宽度 ${fillOf(pct).toFixed(0)}px —— 粒子能横穿整段可见区`,
+      );
+    }
+    ok(
+      picker.starTravelFor(2 / 3, W) > picker.starTravelFor(1 / 3, W),
+      "[51] 行程随档位变长（不是固定常数 220px）",
+    );
+    eq(picker.starTravelFor(0, W) > 0, true, "[51] 行程永远为正（档位再低也飞得起来）");
+  }
+  {
+    // 渲染侧：`--cxp-travel` 真的来自 starTravelFor，且随档位变长
+    slider.fire("onPointerDown", { clientX: 150, pointerId: 11 });
+    await settle();
+    const midTravel = parseInt(react.findAll("picker-star")[0].style["--cxp-travel"], 10);
+    slider.fire("onPointerDown", { clientX: 300, pointerId: 12 });
+    await settle();
+    const topTravel = parseInt(react.findAll("picker-star")[0].style["--cxp-travel"], 10);
+    ok(
+      Number.isFinite(midTravel) && Number.isFinite(topTravel) && topTravel > midTravel,
+      `[51] 传下去的 \`--cxp-travel\` 随档位变长（中段 ${midTravel}px → 最高档 ${topTravel}px）`,
+    );
+  }
 }
 
 /* ══════════════════════════════════════════════════════════════════════ */
