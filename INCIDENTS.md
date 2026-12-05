@@ -30,6 +30,7 @@
 | 14c | 粒子只在"切换那阵"看得见，常态条里空着 | 可见性押在无限循环动画上：动画一停，粒子退回 `opacity:0`（1.3.21） |
 | 14d | 粒子飘到彩色条的上下和圆角外面 | 星尘层按**滑条**（28px）而不是**轨道**（20px）做：粒子上下出界、圆角漏出（1.3.22） |
 | 15 | 两遍扫光像"一段一段的"，接缝处还闪一下 | 扫光推的是**字色图本身**：重复时回卷露边 + 整行跳色（1.3.19） |
+| 16 | 装插件时 `pnpm` 一片 `UND_ERR_INVALID_ARG`，连 registry 元数据都取不到 | `--config.fetchTimeout=600000` 是**字符串**，pnpm 11 把它塞进 undici 的超时参数 → 每次 fetch 都 InvalidArgument（1.3.23） |
 
 ---
 
@@ -616,6 +617,55 @@ Off 档 0 颗，其余**至少 4 颗**（`starCountFor` 的能量曲线含义不
 光带渐变两端 alpha 为 0、带宽与 `FLASH_SHINE_BAND` 同源、峰值 1 落在正中、≥4 个中间档（软肩）；
 CSS 里字色层**没有** `animation`、光带层有 `no-repeat` / `300%` / `background-clip:text`；
 扫光关键帧恰好等于算出来的两个数；减少动态效果时光带整层不画。
+
+---
+
+## 16. 装插件时 pnpm 满屏 `UND_ERR_INVALID_ARG`（1.3.23）
+
+**现场**：把本插件从 `link:` 改成 `github:`（为了让它能在插件市场里被"一键更新"），
+用 Desktop 自带的 CLI 装：
+
+```powershell
+dsh plugin --profile desktop add github:jeremy-lee-real/better-dsh-codex-effort-slider `
+  --config.minimum-release-age=0 --config.fetchTimeout=600000
+```
+
+结果**每一个**网络请求都报同一句话：
+
+```
+[WARN] HEAD https://github.com/jeremy-lee-real/better-dsh-codex-effort-slider error (UND_ERR_INVALID_ARG)
+[WARN] GET https://registry.npmjs.org/dshmarket error (UND_ERR_INVALID_ARG)
+[WARN] GET https://codeload.github.com/.../tar.gz/<sha> error (UND_ERR_INVALID_ARG)
+[ERR_PNPM_META_FETCH_FAIL] GET https://registry.npmjs.org/... : fetch failed
+```
+
+不是某一个包的事：**连 registry 的包元数据都取不到**，所以看起来像"整台机器断网"。
+但同一时刻 `pnpm view dshmarket version` 正常、`node -e "fetch(...)"` 正常、
+在一个空目录里 `pnpm add` 同一个 github 包也正常（9.3 秒装好）。
+
+**误判过的方向**（都排除掉了，记下来省得下次再走）：
+
+- 网络/代理：环境里没有任何 `HTTP_PROXY`/`HTTPS_PROXY`，`pnpm config list` 也没有代理项；
+- 并发：把网络并发降到 1 没用（而且 `--config.network-concurrency=1` 会先报"要数字不要字符串"）；
+- Electron 运行时污染：换成真实 node 跑**同一份** pnpm，报错一模一样；
+- registry 缩写元数据被墙：直接 `fetch` 带 `application/vnd.npm.install-v1+json` 拿 200。
+
+**根因**：`--config.fetchTimeout=600000`。`--config.*` 传进 pnpm 的是**字符串**，
+pnpm 11 把这个值原样交给 undici 当 `bodyTimeout`/`headersTimeout` —— undici 要的是数字，
+拿到字符串就抛 `InvalidArgumentError`（`UND_ERR_INVALID_ARG`）。**每一个**请求都带上这个超时，
+于是每一个请求都抛。去掉这个参数，同一条命令 `resolved 231, added 1, done in 9.3s`。
+
+**修法**：
+
+1. 装/更插件时**不要**传 `--config.fetchTimeout`。市场自己也只在**首次失败后**才追加它
+   （`install.js` 的重试链），所以正常路径本来就不带这个参数 —— 是我照抄常量抄错了地方。
+2. 真需要放宽超时，用 pnpm 自己的拼法 `--fetch-timeout=600000`（连字符），它会按数字解析。
+3. 判断是不是这一类：报错**精确到每一次 fetch**、且 4 秒内就结束（不是超时），
+   而同样的 URL 用 `node -e fetch` 能过 → 先看命令行里的 `--config.*` 有没有非字符串参数。
+
+**没有离线断言可加**：这是发布链路的坑，不在插件运行时里。
+验证方式是市场自己的判定函数（见下一条）：`checkUpdates("desktop", true)` 能对这一行回
+`kind:"github" / current:"<装的那个 sha>" / latest:"<HEAD>"`。
 
 ---
 

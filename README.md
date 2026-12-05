@@ -84,6 +84,12 @@ DSH Desktop → **设置 → 插件 → 添加插件**，填三者之一：
 
 安装后**完全退出并重开 DSH Desktop**（宿主在启动时把插件读进内存，只关窗口不够）。
 
+### 1b. 插件市场（收录后）
+
+DSH Desktop → **插件 → 发现**，搜本仓库名，点安装 —— 和第 1 种装的是同一个包、同一个 GitHub 源，
+区别只是「发现」由市场目录给出。收录 PR：
+[awesome-dsh-plugin#21250](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/21250)。
+
 ### 2. 一键脚本
 
 当设置里没有「插件」面板时（`dsh-base` 会把 `plugin-manager` 整行 disabled）：
@@ -111,9 +117,19 @@ dsh plugin --profile tui add github:jeremy-lee-real/better-dsh-codex-effort-slid
 error: profile "desktop" is managed exclusively by the Electron application
 ```
 
+> 上面两条是**独立 `dsh` CLI** 的行为。DSH Desktop 自带的那份 CLI 不受此限
+> （`<安装目录>\resources\runtime\cli\bin\dsh.cmd`，它就是应用自己的入口，`--profile desktop` 可用）：
+> 本机正是用它把安装源从 `link:` 换成 `github:jeremy-lee-real/better-dsh-codex-effort-slider` 的。
+> ⚠️ 装/更时**别带** `--config.fetchTimeout=600000`：pnpm 11 会把它当字符串塞进 undici 超时，
+> 每一个 fetch 都抛 `UND_ERR_INVALID_ARG`（[INCIDENTS.md 第 16 条](INCIDENTS.md)）。
+
 ### 升级与卸载
 
-- **升级**：面板里重装 / 重新指向新目录，然后**完全退出并重开** DSH Desktop。
+- **升级**（`github:jeremy-lee-real/better-dsh-codex-effort-slider` 源，含本机与市场装法）：DSH Desktop → **插件 → 已安装**，
+  这一行出现「有新版本」时点更新 —— 市场比的是 lockfile 里钉的 commit 与仓库 HEAD，
+  推一个新 commit 就会出现；装完**完全退出并重开** DSH Desktop。
+  仍是 `link:` 的开发工作区**不会**被市场报更新（`updates.js` 里 `link:` 一律 `updateAvailable:false`），
+  那种情况按旧法重装。
 - **卸载**：面板卸载，或 `install.cmd -Uninstall`；手工建过 junction 的用
   `cmd /c rmdir <junction>`。
   ⚠️ **不要**用 `Remove-Item -Recurse`，它可能顺着链接把插件目录里的文件删掉。

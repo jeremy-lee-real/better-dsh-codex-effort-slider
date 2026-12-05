@@ -11,6 +11,44 @@
 
 ---
 
+## 1.3.23 — 收进插件市场：以后每一版都能在面板里一键更新
+
+用户问「这个插件可以通过 dsh 插件市场更新吗」。查完市场和本机的安装方式，答案是「现在不能，差两步」，
+这一版把两步都做完。
+
+**为什么原来不能**：
+
+- 本机 profile 里这条依赖是 `link:<本地仓库>`。市场的 `updates.js` 写得很明确：`link:` 是开发工作区，
+  **永不参与在线更新**（一律 `updateAvailable:false`）；
+- 仓库没打 `dsh-plugin` topic，`awesome-dsh-plugin` 目录里也没有条目 —— 市场的列表来自那份 curated 目录，
+  没条目就是搜不到、装不上；
+- 也没发 npm 包（`private: true`，`npm view` 404）—— 但这**不是**必须的：市场认 GitHub 源，
+  更新判据是「lockfile 里钉的 commit vs 仓库 HEAD」。
+
+**做了什么**：
+
+1. 仓库补上 `dsh-plugin` topic 与描述（收录的机械检查之一）。
+2. 向 `awesome-dsh-plugin` 提了收录 PR —— **#21250**，内容就是一个 yml：
+   `data/plugins/jeremy-lee-real__better-dsh-codex-effort-slider.yml`。
+3. 本机安装源从 `link:` 换成 **github:jeremy-lee-real/better-dsh-codex-effort-slider**（浮动的 github 源，版本钉在 lockfile 里），
+   这是市场唯一会报更新的形态。
+4. 用市场自己的判定函数实测：这一行被判成 `kind:"github"`，`current = latest = <当前 HEAD 的 sha>`，
+   `updateAvailable:false` —— 正是「已是最新」的正确形态；以后每推一个 commit，`latest` 一动就会出现「有新版本」。
+
+**踩的坑**（差点以为是断网）→ [INCIDENTS.md 第 16 条](INCIDENTS.md)：
+`--config.fetchTimeout=600000` 在 pnpm 11 里是**字符串**，被原样塞进 undici 的超时参数，
+于是**每一个** fetch 都抛 `UND_ERR_INVALID_ARG`。去掉它，同一条命令 9.3 秒装好。
+
+**用户侧现在怎么更新**：DSH Desktop → **插件 → 已安装**，这一行出现「有新版本」时点更新，
+然后**完全退出并重开** DSH Desktop（客户端 bundle 是启动时注入的，只关窗口不够）。
+收录 PR 合并后，没装过的用户还能在 **插件 → 发现** 里直接搜到并一键安装。
+
+**这一版没动客户端产物**：1080 项断言不变。
+
+细节与断言 → [INCIDENTS.md 第 16 条](INCIDENTS.md)。测试 1080 → **1080**（无变化）。
+
+---
+
 ## 1.3.22 — 粒子锁进彩色条内，不再飘到条的上下和圆角外面
 
 用户发来截图（条上下的暗色里、圆角外沿都飘着白点）："粒子效果应该锁定在带颜色的条内，不应该出来"。
