@@ -2648,7 +2648,22 @@ section("37. 审核回归：死区 / 星空宽度 / 样式标记 / slow 规则 /
       typeof stars.style.width === "string" && stars.style.width.length > 0,
       "[37] 星空层带宽度（修复前 style = {}，shrink-to-fit 为 0 → 星全被裁）",
     );
-    eq(stars.style.width, react.find("picker-fill").style.width, "[37] 宽度与填充层一致（星尘从当前档位点向右横穿）");
+    /*
+     * 1.3.17 反转了这条：以前星尘层宽度**跟着填充层走**，本意是"从当前档位点向右横穿"，
+     * 但星尘是 `left:100%` 从层右缘向左飞的 —— 档位越高层越宽、星尘越没地方飞，
+     * **最高档直接被裁光**（用户实测："思考程度调到最高时白色的粒子效果没有了"）。
+     * 现在层宽恒为 100%（整条轨道），可见范围由 `--cxp-fill-w` 经 `clip-path` 裁出来。
+     */
+    eq(stars.style.width, "100%", "[37] 星空层宽度 = 整条轨道（不再跟着填充层收缩）");
+    ok(
+      typeof stars.style["--cxp-fill-w"] === "string" && stars.style["--cxp-fill-w"].length > 0,
+      "[37] 并把填充宽度作为 `--cxp-fill-w` 传下去（`clip-path` 靠它裁可见区）",
+    );
+    eq(
+      stars.style["--cxp-fill-w"],
+      react.find("picker-fill").style.width,
+      "[37] `--cxp-fill-w` 与填充层宽度同源（粒子只在已填充的那一段可见）",
+    );
     const sized = react.findAll("picker-star").filter((n) => typeof n.style.width === "string" && n.style.width.length > 0);
     eq(sized.length, 22, "[37] 22 颗星各自都有尺寸");
   }
@@ -4189,6 +4204,98 @@ section("50. 滑到最高档浮出「更快消耗使用额度」（1.3.15，参�
     /\.cxp\[data-motion='reduced'\] \.cxp-flash__text\{[^}]*animation:none/.test(css),
     "[50] 减少动态效果时不扫光",
   );
+}
+
+/* ══════════════════════════════════════════════════════════════════════ */
+
+section("51. 星尘（白色粒子）随档位升高而增多，最高档不能消失（1.3.17）");
+{
+  /*
+   * 用户实测："思考程度调到最高时白色的粒子效果没有了，粒子效果应该根据思考程度的加大而增多"。
+   *
+   * 根因：星尘层以前写 `width: knobLeft`（跟填充层一致），本意是"从当前档位点向右横穿"；
+   * 但 `.cxp-star` 是 `left:100%`（从**层右缘**起跑）再向左飞的 ——
+   * 于是档位越高、层右缘越靠右，星尘越没有地方飞：**到最高档时层宽 = 整条轨道，
+   * 星尘从轨道最右端起步、立刻飞出层外被 `overflow:hidden` 裁光**。
+   *
+   * 修法：层宽恒为 100%，可见范围用 `clip-path: inset(0 calc(100% - var(--cxp-fill-w)) 0 0)`
+   * 裁到"已填充的那一段" —— 粒子在整条轨道上横穿，只在填充区内可见，
+   * 于是"档位越高、能看到的星尘越多"连续成立。
+   */
+  const scene = await setupPicker({
+    host: {
+      snapshot: snapshotOf({
+        groups: [{
+          id: "p1",
+          name: "P1",
+          models: [{
+            id: "m4",
+            name: "M4",
+            reasoning: {
+              defaultEffort: "high",
+              efforts: [
+                { id: "off", name: "Off" },
+                { id: "low", name: "Low" },
+                { id: "high", name: "High" },
+                { id: "max", name: "Max" },
+              ],
+            },
+          }],
+        }],
+      }),
+    },
+  });
+  const { react, picker, internals } = scene;
+  await scene.toggle();
+  const css = internals.PICKER_CSS;
+  const litCount = () => react.findAll("picker-star").filter((n) => n.getAttribute("data-on") === "1").length;
+
+  // ── (a) 纯函数：星尘数随位置单调不减 ──
+  const counts = [0, 0.25, 0.5, 0.75, 1].map((pct) => picker.starCountFor(pct));
+  eq(counts[0], 0, "[51] Off 档 0 颗");
+  eq(counts[4], 22, "[51] 最高档 22 颗（全亮）");
+  for (let i = 1; i < counts.length; i += 1) {
+    ok(counts[i] >= counts[i - 1], `[51] 星尘数单调不减：${counts[i - 1]} → ${counts[i]}`);
+  }
+
+  // ── (b) 真的渲染出来：档位越高，亮着的星越多 ──
+  const slider = scene.slider(0, 300);
+  slider.fire("onPointerDown", { clientX: 0, pointerId: 1 }); // 最低档
+  await settle();
+  const lowLit = litCount();
+  slider.fire("onPointerDown", { clientX: 150, pointerId: 2 }); // 中段
+  await settle();
+  const midLit = litCount();
+  slider.fire("onPointerDown", { clientX: 300, pointerId: 3 }); // 最高档
+  await settle();
+  const topLit = litCount();
+  ok(topLit > midLit, `[51] 最高档比中段更密（${midLit} → ${topLit} 颗）`);
+  ok(topLit > lowLit, `[51] 最高档比最低档更密（${lowLit} → ${topLit} 颗）`);
+  eq(topLit, 22, "[51] 最高档 22 颗全亮 —— **不是 0**（修复前正是被裁光）");
+
+  // ── (c) 最高档时星尘层的可见区 = 整条轨道（不再被自己的宽度裁掉）──
+  const stars = react.find("picker-stars");
+  eq(stars.style.width, "100%", "[51] 星尘层宽度恒为 100%（不跟着填充层收缩）");
+  eq(
+    stars.style["--cxp-fill-w"],
+    react.find("picker-fill").style.width,
+    "[51] 最高档时 `--cxp-fill-w` = 填充宽度（几乎整条轨道）→ 可见区最大",
+  );
+
+  // ── (d) CSS：用 clip-path 裁可见区，而不是靠元素自身宽度 ──
+  ok(
+    /\.cxp-stars\{[^}]*clip-path:inset\(0 calc\(100% - var\(--cxp-fill-w,100%\)\) 0 0\)/.test(css),
+    "[51] `.cxp-stars` 用 `clip-path` 把可见区裁到已填充那一段",
+  );
+  ok(
+    /\.cxp-stars\{[^}]*width:100%/.test(css),
+    "[51] 层宽恒为 100%（这是粒子有地方飞的前提）",
+  );
+  ok(
+    !/\.cxp-stars\{[^}]*overflow:hidden/.test(css),
+    "[51] 不再用 `overflow:hidden` 裁（那会连粒子一起裁掉）",
+  );
+  ok(css.indexOf("--cxp-fill-w") >= 0, "[51] 填充宽度确实作为 CSS 变量传下去了");
 }
 
 /* ══════════════════════════════════════════════════════════════════════ */

@@ -1,7 +1,7 @@
 # 修改说明
 
 本仓库是上游 [dsh-codex-effort-slider](https://github.com/Microqian2th/dsh-codex-effort-slider) `1.0.0` 的**修改分支**，
-当前版本 `1.3.16`。这份文档说明**改了什么、为什么改、怎么验证、哪些是已知取舍**。
+当前版本 `1.3.17`。这份文档说明**改了什么、为什么改、怎么验证、哪些是已知取舍**。
 
 按主题分四类：
 
@@ -208,7 +208,7 @@ zip 结构与上游一致：**单层同名根目录**，解开后那一层目录
   > 右缘对齐）与第 38 节（星尘固定浅色）、`1.3.11` 增加了第 47 节并在第 1、45 节各补了
   > `remote.agentTeams` 的注入断言、`1.3.12` 增加了第 48 节（provider 名字 `nowrap` /
   > 一级页高度封顶 / 一级页滚动安全网）、`1.3.13` 增加了第 49 节（免费模型的红标判定），
-  > 现在是 **1001 项**；
+  > 现在是 **1018 项**；
   > 打包脚本与 zip 形状没有变化。
 - **从解压副本再打一次包，SHA256 与第一次完全一致**。
 
@@ -219,7 +219,7 @@ zip 结构与上游一致：**单层同名根目录**，解开后那一层目录
 ### 怎么跑
 
 ```bash
-node test/client.test.mjs      # 1001 项断言，零依赖，不需要装任何东西
+node test/client.test.mjs      # 1018 项断言，零依赖，不需要装任何东西
 node preview/make-preview.mjs  # 生成 preview/panel.html，直接用浏览器打开
 ```
 
@@ -227,7 +227,7 @@ node preview/make-preview.mjs  # 生成 preview/panel.html，直接用浏览器�
 拖动数学（`pctFromIndex` / `energyFor` / 粒子参数）也是抽函数体内联进页面，
 **抽取失败就抛错**，绝不悄悄生成一个数学不一样的预览。所以它可以拿来当"能不能重启"之外的快速验证。
 
-### 断言分布（共 1001 项）
+### 断言分布（共 1018 项）
 
 | 段 | 主题 | 条数 |
 | --- | --- | ---: |
@@ -267,6 +267,7 @@ node preview/make-preview.mjs  # 生成 preview/panel.html，直接用浏览器�
 | **48** | **provider 名字不折行 + 一级页高度封顶 + 一级页滚动安全网（「模型被遮住、滑不到下面的模型」）**（v1.3.12） | **11** |
 | **49** | **「免费」红标：badge / 模型名 / provider 名三处推断 + 二级页与收起态两处显示**（v1.3.13） | **30** |
 | **50** | **滑到最高档浮出「更快消耗使用额度」（停稳确认 / 末段色取本插件最高档色 / 播完能再播）**（v1.3.15） | **41** |
+| **51** | **星尘随档位升高而增多、最高档不消失（clip-path 裁可见区 + 层宽恒 100%）**（v1.3.17） | **17** |
 | **31 / 43（扩写）** | **空态区分"我们没拿到目录"与"宿主没列 provider"（`access.phase()` + `data-phase`）**（v1.3.5，两节净增） | **4** |
 
 > 10 段的 76 项来自色彩与粒子的**采样断言**（在档位轴上密集取点比对颜色与密度曲线），
@@ -274,7 +275,7 @@ node preview/make-preview.mjs  # 生成 preview/panel.html，直接用浏览器�
 >
 > 这张表是**按主题**归并的手工分布（同一节的断言会拆到不同主题、有的主题横跨多节），
 > 所以**逐行相加不等于**标题里的总数 —— 总数以 `node test/client.test.mjs` 的输出为准
-> （当前 **1001 项**）。
+> （当前 **1018 项**）。
 
 ### 兼容性约定
 
@@ -398,7 +399,7 @@ lib/client.picker.js   自建浮层的**发布产物**（npm run build 生成的
 build/pack-picker.mjs  那一步构建（幂等；pretest / prepack 自动跑）
 lib/index.js           宿主半边（零依赖空壳，只做 bundle 静态自检）
 cordis.patch.yml       加载器插桩：往官方菜单那一行 insert 一个 bundle
-test/client.test.mjs   1001 项离线断言
+test/client.test.mjs   1018 项离线断言
 test/harness.mjs       假 DOM / 假宿主（够用的最小实现）
 preview/make-preview.mjs 从产物抽 CSS 与函数体，生成可交互的 panel.html
 preview/panel.html     预览页（生成物，可直接用浏览器打开）
