@@ -4130,7 +4130,49 @@ section("50. 滑到最高档浮出「更快消耗使用额度」（1.3.15，参�
   await settle();
   eq(react.find("picker-flash"), null, "[50] 滑下来立刻收起（不等定时器走完）");
 
-  // ── (f) CSS 契约：不吃指针、有定位参照、尊重减少动态 ──
+  // ── (f) 1.3.16 用户反馈：提示显示时藏起标题与档位名；字更大；留更久 ──
+  /*
+   * 用户原话："显示更快消耗使用额度的时候应该不显示推理等级这四个字和具体推理等级"、
+   * "这几个字应该再大一点，留存时间应该也更久一点"。
+   */
+  {
+    // 提示出现期间，标题行带 cxp-flash-on；CSS 把标题与档位名 visibility:hidden
+    slider.fire("onPointerDown", { clientX: 300, pointerId: 9 });
+    await wait(internals.picker.FLASH_SETTLE_MS + 80);
+    await settle();
+    ok(react.find("picker-flash") !== null, "[50] 提示已出现（为下面三条断言准备现场）");
+
+    const head = react.find("picker-card").children[0];
+    ok(
+      String(head.className || "").indexOf("cxp-flash-on") >= 0,
+      "[50] 提示显示时标题行带上 `cxp-flash-on`",
+    );
+    ok(
+      /\.cxp-flash-on \.cxp-card__title,\.cxp-flash-on \.cxp-more\{visibility:hidden\}/.test(css),
+      "[50] 这条规则把「推理等级」与档位名都藏起来（用 visibility，不动布局）",
+    );
+    ok(
+      css.indexOf("display:none") < 0 || !/\.cxp-flash-on[^}]*display:none/.test(css),
+      "[50] 用的是 visibility 而不是 display:none —— 标题行高度不变，滑条不会跳",
+    );
+
+    // 字更大：18px（原来是 14px），发光层与正文同值
+    eq(internals.picker.FLASH_FONT_PX, 18, "[50] 提示字号常量 = 18px（用户要求「再大一点」，原 14）");
+    ok(
+      new RegExp("\\.cxp-flash__text\\{[^}]*font-size:18px").test(css),
+      "[50] 正文用 18px",
+    );
+    ok(
+      new RegExp("\\.cxp-flash__glow\\{[^}]*font-size:18px").test(css),
+      "[50] 发光层同样是 18px（两层不一致会重影）",
+    );
+
+    // 留更久：2600ms（原来 1400ms）
+    eq(internals.picker.FLASH_HOLD_MS, 2600, "[50] 停留时长 = 2600ms（用户要求「更久一点」，原 1400）");
+    ok(internals.picker.FLASH_HOLD_MS > 1400, "[50] 确实比 1.3.15 那版更久");
+  }
+
+  // ── (g) CSS 契约：不吃指针、有定位参照、尊重减少动态 ──
   ok(css.indexOf(".cxp-flash{") > 0, "[50] 有 `.cxp-flash` 规则");
   ok(/\.cxp-flash\{[^}]*pointer-events:none/.test(css), "[50] `pointer-events:none`：绝不吃拖动");
   ok(/\.cxp-flash\{[^}]*position:absolute/.test(css), "[50] 绝对定位（浮在标题行之上）");
