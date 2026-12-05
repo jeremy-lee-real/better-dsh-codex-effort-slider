@@ -4425,34 +4425,58 @@ section("51. 星尘（白色粒子）随档位升高而增多；最高档不消�
   );
   ok(css.indexOf("--cxp-fill-w") >= 0, "[51] 填充宽度确实作为 CSS 变量传下去了");
 
-  /* ── (e) 1.3.20：粒子的**出生点**也得跟着填充宽度走 ──
+  /* ── (e) 1.3.20 / 1.3.21：粒子的位置与可见性都不能吊在线程上 ──
    *
-   * 现场（用户实测）："非最高思考模式切换时白色粒子消失，常态下的粒子效果也消失了"。
+   * 现场一（1.3.20）："非最高思考模式切换时白色粒子消失，常态下的粒子效果也消失了"。
    * 1.3.17 只改了"层多宽"，没改"粒子从哪起飞"：层铺满了整条轨道，但 `.cxp-star` 仍然
    * `left:100%`（整条轨道右端）出发，行程又只有"填充宽度 + 16px" ——
    * 于是中途档位它整趟都在 `clip-path` 裁掉的那半截（未填充区）里飞，可见区一个都进不来。
    * 实拍（无头 Chromium，pct=2/3、11 颗亮着）：填充区里只剩 1~2 个几乎看不见的残点；
    * 把 `clip-path` 临时关掉立刻能看到一堆 —— 证明粒子一直画着，只是全在裁剪区外。
    *
-   * 所以这两条断言缺一不可：**出生点 = 填充层右缘**，**行程 ≥ 填充宽度**。
+   * 现场二（1.3.21）："切换一段时间内有粒子特效，常态下没有。我要的是条内永远都有粒子"。
+   * 根子在**基准态**：以前 `.cxp-star` 的 `opacity:0`，可见性完全靠 `cxp-drift` 这个
+   * **无限循环动画**去点亮。动画一旦被浏览器停掉 / 不再重播，粒子就集体退回不可见。
+   * 现在基准态本身就是可见的（`opacity:var(--cxp-o)` + 位置按 `--cxp-base` 铺在填充段里），
+   * 动画只负责"向左漂 + 两端淡出淡入" —— **动画停了，条里仍是一片星点**。
    */
   ok(
-    /\.cxp-star\{[^}]*left:var\(--cxp-fill-w,100%\)/.test(css),
-    "[51] `.cxp-star` 的出生点 = `--cxp-fill-w`（通电段右缘，也就是旋钮处）",
+    /\.cxp-star\{[^}]*left:calc\(var\(--cxp-fill-w,100%\) \* var\(--cxp-base,\.5\)\)/.test(css),
+    "[51] 基准位置 = 填充宽度 × `--cxp-base`（铺在通电段里，不在轨道右端外）",
   );
   ok(
-    !/\.cxp-star\{[^}]*left:100%/.test(css),
-    "[51] 出生点不再是死值 100%（那是「整趟都在裁剪区外飞」的根源）",
+    !/\.cxp-star\{[^}]*left:100%/.test(css) && !/\.cxp-star\{[^}]*left:var\(--cxp-fill-w,100%\)/.test(css),
+    "[51] 位置不再是死值（既不从轨道右端起跑，也不全都挤在旋钮处）",
+  );
+  ok(
+    /\.cxp-star\{[^}]*opacity:var\(--cxp-o/.test(css),
+    "[51] 粒子**基准态就可看见**（`opacity:var(--cxp-o)`）—— 不再吊在动画上",
+  );
+  ok(
+    !/\.cxp-star\{[^}]*;opacity:0[;}]/.test(css),
+    "[51] 基准态不再是 `opacity:0`（那正是「常态下条里空着」的直接原因）",
+  );
+  ok(
+    /@keyframes cxp-drift\{0%\{transform:none;opacity:0\}10%\{opacity:var\(--cxp-o,\.8\)\}90%\{opacity:var\(--cxp-o,\.8\)\}100%\{transform:translateX\(calc\(-1 \* var\(--cxp-travel,220px\)\)\);opacity:0\}\}/.test(css),
+    "[51] 只在 0% / 100% 两帧淡到 0（其它时刻粒子都在条里飘着）",
   );
   {
     const W = 244;
     const fillOf = (pct) => picker.TR + pct * (W - picker.TR * 2);
+    // 基准位置：22 颗要铺开、都落在填充段里
+    const bases = [];
+    for (let i = 0; i < 22; i += 1) bases.push(picker.starBaseFor(i));
+    ok(bases.every((b) => b >= 0.05 && b <= 0.95), "[51] 22 颗的基准位置都在填充段的 5%~95% 之间");
+    ok(new Set(bases.map((b) => b.toFixed(3))).size >= 18, "[51] 基准位置足够分散（≥18 个不同值），不是挤成一列");
+    ok(bases[0] !== bases[1], "[51] 相邻两颗不重叠在同一处");
     for (const pct of [1 / 3, 0.5, 2 / 3, 1]) {
-      const travel = picker.starTravelFor(pct, W);
-      ok(
-        travel >= fillOf(pct),
-        `[51] pct=${pct.toFixed(2)}：行程 ${travel}px ≥ 填充宽度 ${fillOf(pct).toFixed(0)}px —— 粒子能横穿整段可见区`,
-      );
+      for (const base of [0.1, 0.5, 0.9]) {
+        const travel = picker.starTravelFor(pct, W, base);
+        ok(
+          travel >= base * fillOf(pct) + 20,
+          `[51] pct=${pct.toFixed(2)} base=${base}：行程 ${travel}px 够把粒子从基准位置推出去（不会在半空瞬移）`,
+        );
+      }
     }
     ok(
       picker.starTravelFor(2 / 3, W) > picker.starTravelFor(1 / 3, W),
@@ -4472,6 +4496,38 @@ section("51. 星尘（白色粒子）随档位升高而增多；最高档不消�
       Number.isFinite(midTravel) && Number.isFinite(topTravel) && topTravel > midTravel,
       `[51] 传下去的 \`--cxp-travel\` 随档位变长（中段 ${midTravel}px → 最高档 ${topTravel}px）`,
     );
+    // 每颗粒子都带着自己的基准位置（渲染侧与纯函数同源）
+    const stars = react.findAll("picker-star");
+    const renderedBases = stars.map((n) => Number(n.style["--cxp-base"]));
+    ok(
+      renderedBases.length === 22 && renderedBases.every((b) => Number.isFinite(b) && b > 0 && b < 1),
+      "[51] 22 颗都带 `--cxp-base`（都在填充段里，不是堆在端点）",
+    );
+    eq(
+      Number(stars[3].style["--cxp-base"]),
+      picker.starBaseFor(3),
+      "[51] 渲染出来的 `--cxp-base` 与 `starBaseFor` 同源（改一处就红）",
+    );
+  }
+
+  /* ── (f) 1.3.21：非 Off 档「至少几颗」 ──
+   *
+   * 用户原话："我要的是条内永远都有粒子特效"。而 `energyFor(1/3) = 0` ——
+   * 4 档模型的第 2 档正好压在这条线上，会出现"已经是通电颜色、却一颗都没有"。
+   * 所以渲染层给非 Off 档兜一个下限（`starCountFor` 的能量曲线含义不变）。
+   */
+  eq(picker.litStarCountFor(0, true), 0, "[51] Off 档 0 颗（不通电就不该有粒子）");
+  eq(picker.litStarCountFor(1 / 3, false), 4, "[51] 1/3 档（4 档模型的第 2 档）也至少有 4 颗");
+  eq(picker.litStarCountFor(0.05, false), 4, "[51] 刚通电的低档也不是空的");
+  eq(picker.litStarCountFor(1, false), 22, "[51] 最高档仍是 22 颗（下限不影响满档）");
+  ok(
+    picker.litStarCountFor(2 / 3, false) === picker.starCountFor(2 / 3),
+    "[51] 已有足够粒子时下限不插手（11 颗还是 11 颗）",
+  );
+  {
+    slider.fire("onPointerDown", { clientX: 100, pointerId: 21 });
+    await settle();
+    ok(litCount() >= 4, `[51] 拖到 1/3 档：DOM 里真的亮着 ≥4 颗（实测 ${litCount()} 颗）`);
   }
 }
 
