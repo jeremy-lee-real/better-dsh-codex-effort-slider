@@ -289,6 +289,12 @@ npm run pack:src    # 源码包：…-<version>-src.zip
 源码包是**自足**的：解开后 `npm run build` 可重现同一份 chunk，`npm test` 直接跑完整套断言。
 两个 zip 与 `SHA256SUMS.txt` 都落在 `dist/`（已 gitignore），是给 GitHub Releases 用的附件。
 
+> **发布纪律（1.3.23 起）**：每个版本都要发**正式** Release（`draft=false` / `prerelease=false`），
+> 且正文第一段必须是 `## 更新内容`，写 2~5 条用户看得懂的改动。
+> 插件市场的「更新内容 / What changed」就是读这个正文 —— 目录方每天探测一次 `/releases/latest`，
+> 只取前 4KB，draft 与 prerelease 会被跳过。细则与模板见 [RELEASING.md](RELEASING.md)，
+> `tools/ghrelease.ps1` 会在缺少该段或正文超长时直接拒绝发布。
+
 > 想发到 npm 的话：`package.json` 里现在是 `"private": true`，需要先删掉这一行。
 
 ---
