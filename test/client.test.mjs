@@ -4489,32 +4489,79 @@ section("51. 星尘（白色粒子）随档位升高而增多；最高档不消�
     "[51] 基准态不再是 `opacity:0`（那正是「常态下条里空着」的直接原因）",
   );
   ok(
-    /@keyframes cxp-drift\{0%\{transform:none;opacity:0\}10%\{opacity:var\(--cxp-o,\.8\)\}90%\{opacity:var\(--cxp-o,\.8\)\}100%\{transform:translateX\(calc\(-1 \* var\(--cxp-travel,220px\)\)\);opacity:0\}\}/.test(css),
-    "[51] 只在 0% / 100% 两帧淡到 0（其它时刻粒子都在条里飘着）",
+    /@keyframes cxp-drift\{0%\{transform:translateX\(var\(--cxp-enter,0px\)\);opacity:0\}10%\{opacity:var\(--cxp-o,\.8\)\}90%\{opacity:var\(--cxp-o,\.8\)\}100%\{transform:translateX\(calc\(-1 \* var\(--cxp-travel,220px\)\)\);opacity:0\}\}/.test(css),
+    "[51] 0% 那一帧在填充段**右缘**（`--cxp-enter` 归位），100% 已飞出左端，中间始终可见",
   );
   {
     const W = 244;
     const fillOf = (pct) => picker.TR + pct * (W - picker.TR * 2);
-    // 基准位置：22 颗要铺开、都落在填充段里
+    // 基准位置：22 颗仍是铺开的（动画被停掉时也看得见），但现在只作为静态兜底
     const bases = [];
     for (let i = 0; i < 22; i += 1) bases.push(picker.starBaseFor(i));
     ok(bases.every((b) => b >= 0.05 && b <= 0.95), "[51] 22 颗的基准位置都在填充段的 5%~95% 之间");
-    ok(new Set(bases.map((b) => b.toFixed(3))).size >= 18, "[51] 基准位置足够分散（≥18 个不同值），不是挤成一列");
+    ok(new Set(bases.map((b) => b.toFixed(3))).size >= 18, "[51] 静态兜底位置足够分散（≥18 个不同值），不是挤成一列");
     ok(bases[0] !== bases[1], "[51] 相邻两颗不重叠在同一处");
+
+    // 1.3.24：每颗粒子都"先归位到右缘、再往左跑完整条填充段"
     for (const pct of [1 / 3, 0.5, 2 / 3, 1]) {
+      const fill = fillOf(pct);
       for (const base of [0.1, 0.5, 0.9]) {
+        const enter = picker.starEnterFor(pct, W, base);
         const travel = picker.starTravelFor(pct, W, base);
+        const start = base * fill + enter;
+        const end = base * fill - travel;
         ok(
-          travel >= base * fillOf(pct) + 20,
-          `[51] pct=${pct.toFixed(2)} base=${base}：行程 ${travel}px 够把粒子从基准位置推出去（不会在半空瞬移）`,
+          Math.abs(start - fill) <= 1,
+          `[51] pct=${pct.toFixed(2)} base=${base}：enter 把粒子归位到右缘（${start.toFixed(1)} ≈ ${fill.toFixed(1)}）`,
+        );
+        ok(end < 0, `[51] pct=${pct.toFixed(2)} base=${base}：跑完落在左端外面（${end.toFixed(1)} < 0）`);
+        ok(
+          Math.abs(enter + travel - (fill + 24)) <= 1,
+          `[51] pct=${pct.toFixed(2)} base=${base}：enter+travel = 填充宽度+24（所有星同一段路，速度才一致）`,
         );
       }
     }
+    ok(
+      picker.starEnterFor(1, W, 0.2) > picker.starEnterFor(1, W, 0.9),
+      "[51] 基准越靠左，归位到右缘的位移越大",
+    );
     ok(
       picker.starTravelFor(2 / 3, W) > picker.starTravelFor(1 / 3, W),
       "[51] 行程随档位变长（不是固定常数 220px）",
     );
     eq(picker.starTravelFor(0, W) > 0, true, "[51] 行程永远为正（档位再低也飞得起来）");
+
+    /* 1.3.24 的核心回归：任意时刻，条内左/中/右三段的粒子数要接近。
+       用户原话「右侧部分白色粒子量比较少，到了中间部分和左侧部分才比较多」——
+       按旧公式（行程 = base×填充宽 + 24）这里右段会明显少，断言会红。 */
+    for (const pct of [0.5, 1]) {
+      const fill = fillOf(pct);
+      const speedFactor = picker.speedFor(pct);
+      const stars = [];
+      for (let i = 0; i < 22; i += 1) {
+        const duration = picker.starDurationFor(i, speedFactor);
+        const base = picker.starBaseFor(i);
+        stars.push({
+          origin: base * fill,
+          enter: picker.starEnterFor(pct, W, base),
+          travel: picker.starTravelFor(pct, W, base),
+          duration,
+          delay: picker.starDelayFor(i, duration),
+        });
+      }
+      let worst = 22;
+      for (const t of [0, 0.37, 0.91]) {
+        const buckets = [0, 0, 0];
+        for (const s of stars) {
+          const progress = (((t - s.delay) / s.duration) % 1 + 1) % 1;
+          const x = s.origin + s.enter - progress * (s.enter + s.travel);
+          if (x < 0 || x > fill) continue;
+          buckets[Math.min(2, Math.floor((x / fill) * 3))] += 1;
+        }
+        worst = Math.min(worst, buckets[0], buckets[1], buckets[2]);
+      }
+      ok(worst >= 2, `[51] pct=${pct.toFixed(2)}：任意时刻左/中/右三段都至少有 2 颗粒子（最差 ${worst} 颗）`);
+    }
   }
   {
     // 渲染侧：`--cxp-travel` 真的来自 starTravelFor，且随档位变长
@@ -4540,6 +4587,14 @@ section("51. 星尘（白色粒子）随档位升高而增多；最高档不消�
       picker.starBaseFor(3),
       "[51] 渲染出来的 `--cxp-base` 与 `starBaseFor` 同源（改一处就红）",
     );
+    // 1.3.24：`--cxp-enter` 与 `--cxp-travel` 必须成对 —— 每颗星的 enter+travel 都等于填充宽度+24
+    {
+      const totals = stars.map((n) => parseInt(n.style["--cxp-enter"], 10) + parseInt(n.style["--cxp-travel"], 10));
+      ok(
+        totals.length === 22 && totals.every((v) => Number.isFinite(v) && Math.abs(v - totals[0]) <= 1),
+        `[51] 22 颗的 \`enter+travel\` 都相同（${totals[0]}px = 填充宽度+24，速度才一致）`,
+      );
+    }
   }
 
   /* ── (f) 1.3.21：非 Off 档「至少几颗」 ──
